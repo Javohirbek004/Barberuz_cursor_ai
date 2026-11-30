@@ -26,6 +26,7 @@ import { useBotUsername } from "@/lib/bot-link";
 import { SpecialtyTags } from "@/components/SpecialtyTags";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { PageTabs } from "@/components/PageTabs";
+import { PublicPageSkeleton } from "@/components/PageSkeletons";
 import { useTranslation } from "@/i18n/LanguageContext";
 import { moneyLabel, pick, weekdayNames } from "@/i18n/pick";
 import { parseSpecializations } from "@/lib/specializations";
@@ -1797,11 +1798,7 @@ export default function BarberPublicPage() {
   }, [slug]);
 
   if (status === "loading") {
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-      </div>
-    );
+    return <PublicPageSkeleton />;
   }
 
   if (status === "not_found") {

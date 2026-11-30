@@ -36,6 +36,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { ONBOARDING_READY_KEY } from "@/lib/onboarding";
 import { Layout } from "@/components/Layout";
+import { FormSkeleton } from "@/components/PageSkeletons";
 import { useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -2499,7 +2500,7 @@ export default function PersonalPage() {
             {tab === "asosiy" && (
               <motion.div key="asosiy" initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -10 }}>
                 {loadingProfile
-                  ? <div className="flex items-center justify-center py-20"><div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" /></div>
+                  ? <FormSkeleton />
                   : <AsosiyTab profile={profile} onChange={setProfile} onSave={handleSave} onSpecialitySaved={noteSpecialitySaved} saving={saving} />
                 }
               </motion.div>
@@ -2507,7 +2508,7 @@ export default function PersonalPage() {
             {tab === "xizmatlar" && (
               <motion.div key="xizmatlar" initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -10 }}>
                 {loadingServices
-                  ? <div className="flex items-center justify-center py-20"><div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" /></div>
+                  ? <FormSkeleton />
                   : <XizmatlarTab services={services} onReload={reloadServices} />
                 }
               </motion.div>

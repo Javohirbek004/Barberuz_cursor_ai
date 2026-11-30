@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef, type ReactNode, type Ref } fr
 import { useAuth } from "@/hooks/useAuth";
 import { useTranslation } from "@/i18n/LanguageContext";
 import { Layout } from "@/components/Layout";
+import { FormSkeleton } from "@/components/PageSkeletons";
 import { Link } from "wouter";
 import { ChevronLeft, ChevronRight, Check } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -940,10 +941,7 @@ export default function ProfileSettings() {
   if (isLoading) {
     return (
       <Layout>
-        <div className="py-20 flex flex-col items-center justify-center gap-3">
-          <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-          <div className="text-muted-foreground text-sm">{t("loading")}</div>
-        </div>
+        <FormSkeleton />
       </Layout>
     );
   }

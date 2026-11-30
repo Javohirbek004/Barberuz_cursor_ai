@@ -15,6 +15,7 @@ import { useToast } from "@/hooks/use-toast";
 import { bookingDay, isOpenBooking, tashkentClock, visitHasEnded } from "@/lib/booking-feed";
 import { BookingStatusBadge, BotUnlinkedBang, bookingLook, showsBotGap } from "@/components/BookingStatusBadge";
 import { Layout } from "@/components/Layout";
+import { BookingRowsSkeleton, DashboardSkeleton } from "@/components/PageSkeletons";
 import { openBarberBot } from "@/lib/bot-link";
 import { ONBOARDING_GREET_KEY } from "@/lib/onboarding";
 import { NoShowConfirmModal } from "@/components/NoShowConfirmModal";
@@ -228,7 +229,7 @@ function StatCard({
           <h3 className="text-xs font-medium text-muted-foreground leading-tight">{label}</h3>
         </div>
         {loading ? (
-          <span className="text-muted-foreground text-base">...</span>
+          <div className="h-8 w-20 rounded-lg bg-white/8 animate-pulse" />
         ) : (
           <div className={`font-display font-bold text-foreground leading-tight ${pillLabel ? "mb-3" : ""} ${String(value).length > 10 ? "text-lg" : "text-2xl"}`}>
             {value}
@@ -731,7 +732,7 @@ function IndividualDashboard() {
       </div>
 
       {bookingsLoading ? (
-        <p className="text-muted-foreground text-center py-8 text-sm">{t("loading")}</p>
+        <BookingRowsSkeleton />
       ) : (
         <div ref={bookingsListRef} className="space-y-8">
           {upcomingBookings.length > 0 && (
@@ -1075,11 +1076,7 @@ function ProfileEntry({ entry, onDone }: { entry: string; onDone: () => void }) 
       cancelled = true;
     };
   }, [entry, navigate]); // onDone is only used after a successful open
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-background">
-      <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-    </div>
-  );
+  return <DashboardSkeleton />;
 }
 
 // ── Main Dashboard ────────────────────────────────────────────────────────────
@@ -1177,11 +1174,7 @@ function DashboardScreen() {
   const { user, isLoading } = useAuth();
 
   if (isLoading || !user) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-      </div>
-    );
+    return <DashboardSkeleton />;
   }
 
   const isTeam = user.mode === "team";

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { Layout } from "@/components/Layout";
+import { BookingRowsSkeleton } from "@/components/PageSkeletons";
 import { motion, AnimatePresence } from "framer-motion";
 import { ChevronLeft, ChevronRight, ChevronDown, ChevronUp, CalendarDays } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -419,10 +420,7 @@ function IndividualCalendar() {
             <p className="text-xs text-muted-foreground/70 mt-1.5 max-w-[240px]">Bu kunda ish vaqti yo‘q</p>
           </div>
         ) : isLoading ? (
-          <div className="flex flex-col items-center justify-center py-16 text-center">
-            <div className="w-6 h-6 border-2 border-primary/30 border-t-primary rounded-full animate-spin mb-3" />
-            <p className="text-sm text-muted-foreground">Yuklanmoqda...</p>
-          </div>
+          <BookingRowsSkeleton />
         ) : visibleBookings.length === 0 && reviewBookings.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 text-center">
             <div className="w-14 h-14 rounded-2xl bg-white/5 flex items-center justify-center mb-4">
