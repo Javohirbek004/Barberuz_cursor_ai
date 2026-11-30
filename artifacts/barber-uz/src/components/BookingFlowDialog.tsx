@@ -1228,6 +1228,14 @@ function WalkInTimeBlock({
 
   return (
     <div data-booking-field="time">
+      <label className="mb-1.5 block text-sm font-medium text-muted-foreground">
+        {pick(lang, "Vaqt", "Время")}
+        {duration > 0 && (
+          <span className="ml-1 text-xs font-normal text-primary">
+            ({duration} {pick(lang, "daqiqa", "мин")})
+          </span>
+        )}
+      </label>
       <div className="flex items-center gap-2">
         <div
           className={`flex h-12 min-w-0 flex-1 items-center rounded-2xl border px-4 text-sm font-semibold ${
