@@ -881,6 +881,7 @@ function DatePicker({ form, onPick, hasError, isClosed }: {
   const tomorrowVal = tomorrowStr();
   const isCustom = Boolean(form.date) && form.date !== todayVal && form.date !== tomorrowVal;
   const [open, setOpen] = useState(false);
+  const ignoreUntil = useRef(0);
   const latest = addDaysISO(todayVal, 365);
   const [view, setView] = useState(() => {
     const [year = 1970, month = 1] = todayVal.split("-").map(Number);
@@ -894,6 +895,12 @@ function DatePicker({ form, onPick, hasError, isClosed }: {
   useEffect(() => {
     if (form.date) setOpen(false);
   }, [form.date]);
+
+  function choose(date: string) {
+    if (Date.now() < ignoreUntil.current) return;
+    setOpen(false);
+    onPick(date);
+  }
 
   function shift(delta: number) {
     const next = new Date(Date.UTC(view.year, view.month - 1 + delta, 1));
@@ -910,9 +917,9 @@ function DatePicker({ form, onPick, hasError, isClosed }: {
             <button key={d} type="button"
               data-testid={i === 0 ? "master-day-today" : "master-day-tomorrow"}
               data-closed={closed ? "1" : "0"}
-              onClick={() => onPick(d)}
+              onClick={() => choose(d)}
               className={`min-w-0 flex-1 rounded-2xl border py-3 text-sm font-bold transition-all ${
-                selected
+                selected && !open
                   ? "bg-primary/15 border-primary/30 text-primary"
                   : closed
                     ? "bg-white/4 border-white/8 text-muted-foreground/40"
@@ -924,9 +931,14 @@ function DatePicker({ form, onPick, hasError, isClosed }: {
             </button>
           );
         })}
-        <button type="button" data-testid="master-other-date" onClick={() => setOpen((value) => !value)}
+        <button type="button" data-testid="master-other-date" onClick={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          ignoreUntil.current = Date.now() + 400;
+          setOpen(true);
+        }}
           className={`shrink-0 whitespace-nowrap rounded-2xl border px-3 py-3 text-sm font-bold transition-all ${
-            isCustom
+            open || isCustom
               ? "border-primary/30 bg-primary/15 text-primary"
               : "border-white/10 bg-background/60 text-muted-foreground hover:bg-white/5"
           }`}>
@@ -960,7 +972,7 @@ function DatePicker({ form, onPick, hasError, isClosed }: {
                   disabled={past}
                   data-testid={`master-date-${iso}`}
                   data-closed={closed ? "1" : "0"}
-                  onClick={() => { if (!past) onPick(iso); }}
+                  onClick={() => { if (!past) choose(iso); }}
                   className={`h-9 rounded-xl text-sm font-semibold ${
                     past || (closed && !selected)
                       ? "bg-white/[0.03] text-muted-foreground/30"
