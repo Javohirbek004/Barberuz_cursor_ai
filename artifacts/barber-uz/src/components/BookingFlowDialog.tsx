@@ -111,6 +111,18 @@ function shiftHHMM(hhmm: string, delta: number): string {
   return fmtMins(next);
 }
 
+function otherClockTimes(freeSlots: string[], duration: number): string[] {
+  if (duration <= 0) return [];
+  const free = new Set(freeSlots);
+  const out: string[] = [];
+  const last = 24 * 60 - duration;
+  for (let minute = 0; minute <= last; minute += 30) {
+    const label = fmtMins(minute);
+    if (!free.has(label)) out.push(label);
+  }
+  return out;
+}
+
 type DayBooking = { clientName?: string | null; startTime: string; endTime: string };
 
 function timeRangeLabel(input: {
@@ -627,6 +639,7 @@ function TimePicker({
   value,
   onChange,
   workEndStr,
+  hideExtraToggle = false,
 }: {
   standardSlots: string[];
   afterSlots: string[];
@@ -636,6 +649,7 @@ function TimePicker({
   value: string;
   onChange: (t: string) => void;
   workEndStr: string;
+  hideExtraToggle?: boolean;
 }) {
   const { lang } = useTranslation();
   const [period, setPeriod] = useState<SlotPeriod>("all");
@@ -715,7 +729,7 @@ function TimePicker({
       )}
 
       {/* Toggle button */}
-      <button
+      {!hideExtraToggle && <button
         type="button"
         onClick={onToggleAfterHours}
         className={`mt-3 flex items-center gap-1.5 text-xs font-semibold transition-all px-3 py-2 rounded-xl ${
@@ -732,7 +746,7 @@ function TimePicker({
         {showAfterHours
           ? pick(lang, "Ish vaqtidan tashqarini yashirish", "Скрыть время вне работы")
           : pick(lang, "Ish vaqtidan tashqari xizmat", "Услуга вне рабочего времени")}
-      </button>
+      </button>}
     </div>
   );
 }
@@ -1211,15 +1225,18 @@ function WalkInTimeBlock({
   const [walkIn, setWalkIn] = useState(true);
   const [showClock, setShowClock] = useState(false);
   const [showSlots, setShowSlots] = useState(false);
+  const [showOtherTimes, setShowOtherTimes] = useState(false);
+  const tomorrow = form.date === tomorrowStr();
   const start = form.time || nowHHMM();
   const [hour = "00", minute = "00"] = start.split(":");
   const clash = timeClash({ start, duration, bookings: dayBookings });
 
   useEffect(() => {
+    if (tomorrow) return;
     if (form.time) return;
     onChange({ time: nowHHMM() });
     setWalkIn(true);
-  }, [form.time, onChange]);
+  }, [form.time, onChange, tomorrow]);
 
   function setStart(next: string, staysWalkIn: boolean) {
     onChange({ time: next });
@@ -1236,7 +1253,7 @@ function WalkInTimeBlock({
           </span>
         )}
       </label>
-      <div className="flex items-center gap-2">
+      {!tomorrow && <div className="flex items-center gap-2">
         <div
           className={`flex h-12 min-w-0 flex-1 items-center rounded-2xl border px-4 text-sm font-semibold ${
             fieldError ? "border-red-500/70 text-foreground" : "border-primary/40 bg-background/60 text-foreground"
@@ -1252,9 +1269,9 @@ function WalkInTimeBlock({
         >
           <Pencil className="h-4 w-4" />
         </button>
-      </div>
+      </div>}
 
-      {showClock && (
+      {!tomorrow && showClock && (
         <div className="mt-2 grid grid-cols-2 gap-2">
           <select
             aria-label={pick(lang, "Soat", "Час")}
@@ -1279,7 +1296,7 @@ function WalkInTimeBlock({
         </div>
       )}
 
-      <div className="mt-2 flex items-center gap-2">
+      {!tomorrow && <div className="mt-2 flex items-center gap-2">
         <button type="button" onClick={() => setStart(shiftHHMM(start, 1), walkIn)} className={`${TIME_CHIP} border-white/10 bg-background/60 text-foreground`}>
           {pick(lang, "+1 daq", "+1 мин")}
         </button>
@@ -1298,9 +1315,59 @@ function WalkInTimeBlock({
           {pick(lang, "Boshqa vaqt", "Другое время")}
           <ChevronDown className={`h-4 w-4 transition-transform ${showSlots ? "rotate-180" : ""}`} />
         </button>
-      </div>
+      </div>}
 
-      {showSlots && (
+      {tomorrow ? (
+        <div className="mt-1">
+          {readyForSlots ? (
+            <TimePicker
+              standardSlots={standardSlots}
+              afterSlots={[]}
+              showAfterHours={false}
+              onToggleAfterHours={onToggleAfterHours}
+              todayPassed={false}
+              value={form.time}
+              onChange={(next) => setStart(next, false)}
+              workEndStr={workEndStr}
+              hideExtraToggle
+            />
+          ) : (
+            <p className="rounded-2xl border border-dashed border-white/10 py-3 text-center text-sm text-muted-foreground">
+              {pick(lang, "Oldin xizmat va sanani tanlang", "Сначала выберите услугу и дату")}
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowOtherTimes((open) => !open)}
+            className={`mt-3 flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold ${
+              showOtherTimes
+                ? "border border-amber-400/20 bg-amber-400/8 text-amber-400"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Plus className={`h-3.5 w-3.5 transition-transform ${showOtherTimes ? "rotate-45" : ""}`} />
+            {pick(lang, "Boshqa vaqt", "Другое время")}
+          </button>
+          {showOtherTimes && (
+            <div className="mt-2 flex flex-wrap gap-2 border-t border-white/5 pt-2">
+              {otherClockTimes(standardSlots, duration).map((slot) => (
+                <button
+                  key={slot}
+                  type="button"
+                  onClick={() => setStart(slot, false)}
+                  className={`rounded-xl border px-3 py-1.5 text-sm font-medium tabular-nums ${
+                    form.time === slot
+                      ? "border-amber-400/60 bg-amber-400/15 text-amber-400"
+                      : "border-amber-400/20 bg-amber-400/5 text-amber-400/70"
+                  }`}
+                >
+                  {slot}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : showSlots && (
         <div className="mt-3">
           {readyForSlots ? (
             <TimePicker
