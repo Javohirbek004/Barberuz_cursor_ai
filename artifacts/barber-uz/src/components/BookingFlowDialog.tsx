@@ -111,16 +111,121 @@ function shiftHHMM(hhmm: string, delta: number): string {
   return fmtMins(next);
 }
 
-function otherClockTimes(freeSlots: string[], duration: number): string[] {
-  if (duration <= 0) return [];
-  const free = new Set(freeSlots);
-  const out: string[] = [];
-  const last = 24 * 60 - duration;
-  for (let minute = 0; minute <= last; minute += 30) {
-    const label = fmtMins(minute);
-    if (!free.has(label)) out.push(label);
+const WHEEL_HOURS = Array.from({ length: 24 }, (_, value) => String(value).padStart(2, "0"));
+const WHEEL_MINUTES = ["00", "05", "10", "15", "20", "25", "30", "35", "40", "45", "50", "55"];
+const WHEEL_ROW = 44;
+
+function WheelColumn({
+  label,
+  values,
+  value,
+  onChange,
+}: {
+  label: string;
+  values: string[];
+  value: string;
+  onChange: (next: string) => void;
+}) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const jumping = useRef(false);
+  const list = [...values, ...values, ...values];
+  const [center, setCenter] = useState(values.length + Math.max(0, values.indexOf(value)));
+
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const index = Math.max(0, values.indexOf(value));
+    el.scrollTop = (values.length + index) * WHEEL_ROW;
+  }, [values]);
+
+  function onScroll() {
+    const el = scroller.current;
+    if (!el || jumping.current) return;
+    const raw = Math.round(el.scrollTop / WHEEL_ROW);
+    const length = values.length;
+    const normalized = ((raw % length) + length) % length;
+    const next = values[normalized] ?? values[0];
+    if (next !== value) onChange(next);
+    if (raw < length || raw >= length * 2) {
+      jumping.current = true;
+      const parked = length + normalized;
+      el.scrollTop = parked * WHEEL_ROW;
+      setCenter(parked);
+      window.requestAnimationFrame(() => {
+        jumping.current = false;
+      });
+    } else {
+      setCenter(raw);
+    }
   }
-  return out;
+
+  return (
+    <div className="min-w-0 flex-1">
+      <p className="mb-2 text-center text-sm font-medium text-muted-foreground">{label}</p>
+      <div
+        ref={scroller}
+        onScroll={onScroll}
+        className="h-[220px] overflow-y-auto snap-y snap-mandatory scrollbar-hide"
+      >
+        <div style={{ height: (220 - WHEEL_ROW) / 2 }} />
+        {list.map((item, index) => (
+          <div
+            key={`${item}-${index}`}
+            className={`flex snap-center items-center justify-center text-2xl tabular-nums ${
+              index === center ? "font-bold text-foreground" : "font-medium text-muted-foreground/35"
+            }`}
+            style={{ height: WHEEL_ROW }}
+          >
+            {item}
+          </div>
+        ))}
+        <div style={{ height: (220 - WHEEL_ROW) / 2 }} />
+      </div>
+    </div>
+  );
+}
+
+function OtherTimeSheet({
+  onClose,
+  onConfirm,
+}: {
+  onClose: () => void;
+  onConfirm: (time: string) => void;
+}) {
+  const { lang } = useTranslation();
+  const [hour, setHour] = useState("00");
+  const [minute, setMinute] = useState("00");
+
+  return (
+    <motion.div
+      className="fixed inset-0 z-[120] flex items-end justify-center"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+    >
+      <button type="button" aria-label={pick(lang, "Yopish", "Закрыть")} className="absolute inset-0 bg-black/60" onClick={onClose} />
+      <motion.div
+        initial={{ y: "100%" }}
+        animate={{ y: 0 }}
+        exit={{ y: "100%" }}
+        transition={{ type: "spring", damping: 28, stiffness: 260 }}
+        className="relative z-10 flex w-full max-w-md flex-col rounded-t-3xl bg-card px-5 pb-8 pt-3"
+      >
+        <div className="mx-auto mb-4 h-1 w-10 shrink-0 rounded-full bg-white/20" />
+        <div className="flex gap-6">
+          <WheelColumn label={pick(lang, "Soat", "Час")} values={WHEEL_HOURS} value={hour} onChange={setHour} />
+          <WheelColumn label={pick(lang, "Daqiqa", "Минута")} values={WHEEL_MINUTES} value={minute} onChange={setMinute} />
+        </div>
+        <button
+          type="button"
+          onClick={() => onConfirm(`${hour}:${minute}`)}
+          className="mt-4 h-12 w-full rounded-2xl bg-primary text-base font-bold text-primary-foreground"
+        >
+          {pick(lang, "Tayyor", "Готово")}
+        </button>
+      </motion.div>
+    </motion.div>
+  );
 }
 
 type DayBooking = { clientName?: string | null; startTime: string; endTime: string };
@@ -1338,34 +1443,23 @@ function WalkInTimeBlock({
           )}
           <button
             type="button"
-            onClick={() => setShowOtherTimes((open) => !open)}
-            className={`mt-3 flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold ${
-              showOtherTimes
-                ? "border border-amber-400/20 bg-amber-400/8 text-amber-400"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
+            onClick={() => setShowOtherTimes(true)}
+            className="mt-3 flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold text-muted-foreground hover:text-foreground"
           >
-            <Plus className={`h-3.5 w-3.5 transition-transform ${showOtherTimes ? "rotate-45" : ""}`} />
+            <Plus className="h-3.5 w-3.5" />
             {pick(lang, "Boshqa vaqt", "Другое время")}
           </button>
-          {showOtherTimes && (
-            <div className="mt-2 flex flex-wrap gap-2 border-t border-white/5 pt-2">
-              {otherClockTimes(standardSlots, duration).map((slot) => (
-                <button
-                  key={slot}
-                  type="button"
-                  onClick={() => setStart(slot, false)}
-                  className={`rounded-xl border px-3 py-1.5 text-sm font-medium tabular-nums ${
-                    form.time === slot
-                      ? "border-amber-400/60 bg-amber-400/15 text-amber-400"
-                      : "border-amber-400/20 bg-amber-400/5 text-amber-400/70"
-                  }`}
-                >
-                  {slot}
-                </button>
-              ))}
-            </div>
-          )}
+          <AnimatePresence>
+            {showOtherTimes && (
+              <OtherTimeSheet
+                onClose={() => setShowOtherTimes(false)}
+                onConfirm={(time) => {
+                  setStart(time, false);
+                  setShowOtherTimes(false);
+                }}
+              />
+            )}
+          </AnimatePresence>
         </div>
       ) : showSlots && (
         <div className="mt-3">
