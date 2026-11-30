@@ -925,7 +925,7 @@ function DatePicker({ form, onPick, hasError, isClosed }: {
           );
         })}
         <button type="button" data-testid="master-other-date" onClick={() => setOpen((value) => !value)}
-          className={`min-w-0 flex-1 truncate rounded-2xl border px-2 py-3 text-sm font-bold transition-all ${
+          className={`shrink-0 whitespace-nowrap rounded-2xl border px-3 py-3 text-sm font-bold transition-all ${
             isCustom
               ? "border-primary/30 bg-primary/15 text-primary"
               : "border-white/10 bg-background/60 text-muted-foreground hover:bg-white/5"
