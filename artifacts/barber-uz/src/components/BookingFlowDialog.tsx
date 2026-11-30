@@ -1344,17 +1344,17 @@ function WalkInTimeBlock({
   const [showClock, setShowClock] = useState(false);
   const [showSlots, setShowSlots] = useState(false);
   const [showOtherTimes, setShowOtherTimes] = useState(false);
-  const tomorrow = form.date === tomorrowStr();
+  const laterDay = Boolean(form.date) && form.date !== todayStr();
   const start = form.time || nowHHMM();
   const [hour = "00", minute = "00"] = start.split(":");
   const clash = timeClash({ start, duration, bookings: dayBookings });
 
   useEffect(() => {
-    if (tomorrow) return;
+    if (laterDay) return;
     if (form.time) return;
     onChange({ time: nowHHMM() });
     setWalkIn(true);
-  }, [form.time, onChange, tomorrow]);
+  }, [form.time, onChange, laterDay]);
 
   function setStart(next: string, staysWalkIn: boolean) {
     onChange({ time: next });
@@ -1371,7 +1371,7 @@ function WalkInTimeBlock({
           </span>
         )}
       </label>
-      {!tomorrow && <div className="flex items-center gap-2">
+      {!laterDay && <div className="flex items-center gap-2">
         <div
           className={`flex h-12 min-w-0 flex-1 items-center rounded-2xl border px-4 text-sm font-semibold ${
             fieldError ? "border-red-500/70 text-foreground" : "border-primary/40 bg-background/60 text-foreground"
@@ -1389,7 +1389,7 @@ function WalkInTimeBlock({
         </button>
       </div>}
 
-      {!tomorrow && showClock && (
+      {!laterDay && showClock && (
         <div className="mt-2 grid grid-cols-2 gap-2">
           <select
             aria-label={pick(lang, "Soat", "Час")}
@@ -1414,7 +1414,7 @@ function WalkInTimeBlock({
         </div>
       )}
 
-      {!tomorrow && <div className="mt-2 flex items-center gap-2">
+      {!laterDay && <div className="mt-2 flex items-center gap-2">
         <button type="button" onClick={() => setStart(shiftHHMM(start, 1), walkIn)} className={`${TIME_CHIP} border-white/10 bg-background/60 text-foreground`}>
           {pick(lang, "+1 daq", "+1 мин")}
         </button>
@@ -1435,7 +1435,7 @@ function WalkInTimeBlock({
         </button>
       </div>}
 
-      {tomorrow ? (
+      {laterDay ? (
         <div className="mt-1">
           {readyForSlots ? (
             <TimePicker
