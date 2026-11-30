@@ -360,13 +360,11 @@ function phoneEndsWithLocal(phone: string | null | undefined, local: string): bo
 function collectFieldErrors(form: FormState, lang = "uz"): FieldErrors {
   const errors: FieldErrors = {};
   const text = {
-    name: pick(lang, FIELD_ERROR_TEXT.name, "Введите имя"),
     phone: pick(lang, FIELD_ERROR_TEXT.phone, "Введите полный номер телефона"),
     service: pick(lang, FIELD_ERROR_TEXT.service, "Выберите услугу"),
     date: pick(lang, FIELD_ERROR_TEXT.date, "Выберите дату"),
     time: pick(lang, FIELD_ERROR_TEXT.time, "Выберите время"),
   };
-  if (!form.name.trim()) errors.name = text.name;
   const digits = form.phone.replace(/\D/g, "");
   const local = digits.startsWith("998") ? digits.slice(3) : digits;
   if (local.length > 0 && local.length < 9) errors.phone = text.phone;
@@ -1632,7 +1630,7 @@ function BookingFormContent({
 
       {/* 1. Ism */}
       <div data-booking-field="name">
-        <FieldLabel required>{pick(lang, "Ism", "Имя")}</FieldLabel>
+        <FieldLabel>{pick(lang, "Ism", "Имя")}</FieldLabel>
         <input
           value={form.name}
           onChange={(e) => onChange({ name: e.target.value })}

@@ -25,6 +25,29 @@ const BOOKING_STATUSES = new Set([
   "pending", "confirmed", "completed", "cancelled", "auto_cancelled", "no_show",
 ]);
 
+const GUEST_NAME = /^Mijoz #(\d+)$/;
+
+function guestNumber(name: string | null | undefined): number {
+  const match = String(name ?? "").trim().match(GUEST_NAME);
+  if (!match) return 0;
+  const value = Number(match[1]);
+  return Number.isFinite(value) ? value : 0;
+}
+
+/** Next "Mijoz #N" for this barber, after names already used on clients and bookings. */
+async function nextGuestName(barberId: string): Promise<string> {
+  const [bookingNames, clientNames] = await Promise.all([
+    db.select({ name: bookingsTable.clientName }).from(bookingsTable).where(eq(bookingsTable.barberId, barberId)),
+    db.select({ name: clientsTable.name }).from(clientsTable).where(eq(clientsTable.barberId, barberId)),
+  ]);
+  const max = Math.max(
+    0,
+    ...bookingNames.map((row) => guestNumber(row.name)),
+    ...clientNames.map((row) => guestNumber(row.name)),
+  );
+  return `Mijoz #${max + 1}`;
+}
+
 function extractUserNotes(raw: string | null | undefined): string {
   if (!raw?.trim()) return "";
   const lines = raw.split("\n");
@@ -139,10 +162,12 @@ router.post("/", authenticate, async (req, res) => {
   try {
     const user = getUser(req);
     const { clientId, clientPhone, clientName, serviceId, date, startTime, endTime, price, notes } = req.body;
-    if (!clientName || !date || !startTime || !endTime) {
+    if (!date || !startTime || !endTime) {
       res.status(400).json({ error: "validation", message: "Missing required fields" });
       return;
     }
+    const typedName = typeof clientName === "string" ? clientName.trim() : "";
+    const resolvedName = typedName || await nextGuestName(user.id);
 
     // "Oraliq tanaffus": keep the barber's preparation gap between two services.
     const bufferMins = typeof user.bufferTime === "number" ? user.bufferTime : 10;
@@ -179,15 +204,15 @@ router.post("/", authenticate, async (req, res) => {
     const rawPhone = normalizePhone(typedPhone) ?? typedPhone;
     if (rawPhone) {
       try {
-        resolvedClientId = (await findOrCreateClientByPhone(user.id, clientName, rawPhone)) ?? resolvedClientId;
+        resolvedClientId = (await findOrCreateClientByPhone(user.id, resolvedName, rawPhone)) ?? resolvedClientId;
       } catch (err) {
         console.warn("[Bookings] findOrCreateClient failed:", (err as Error).message);
       }
-    } else if (!resolvedClientId && clientName.trim()) {
+    } else if (!resolvedClientId && resolvedName) {
       // A booking without a phone still belongs to a person in the client list.
       const [created] = await db.insert(clientsTable).values({
         barberId: user.id,
-        name: clientName.trim(),
+        name: resolvedName,
         status: "new",
         visitCount: 0,
         totalSpent: "0",
@@ -202,7 +227,7 @@ router.post("/", authenticate, async (req, res) => {
     let [booking] = await db.insert(bookingsTable).values({
       barberId: user.id,
       clientId: resolvedClientId,
-      clientName,
+      clientName: resolvedName,
       serviceId: serviceId || null,
       serviceName: resolvedServiceName,
       date,
@@ -225,7 +250,7 @@ router.post("/", authenticate, async (req, res) => {
     sendDirectBookingNotification({
       barberId: user.id,
       bookingId: booking.id,
-      clientName,
+      clientName: resolvedName,
       clientPhone: rawPhone || null,
       serviceName: resolvedServiceName,
       date,
