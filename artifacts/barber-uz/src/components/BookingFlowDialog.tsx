@@ -902,7 +902,7 @@ function DatePicker({ form, onPick, hasError, isClosed }: {
 
   return (
     <div>
-      <div className="flex gap-2 mb-2">
+      <div className="mb-2 flex gap-2">
         {[todayVal, tomorrowVal].map((d, i) => {
           const closed = isClosed(d);
           const selected = form.date === d;
@@ -911,7 +911,7 @@ function DatePicker({ form, onPick, hasError, isClosed }: {
               data-testid={i === 0 ? "master-day-today" : "master-day-tomorrow"}
               data-closed={closed ? "1" : "0"}
               onClick={() => onPick(d)}
-              className={`flex-1 py-3 rounded-2xl text-sm font-bold border transition-all ${
+              className={`min-w-0 flex-1 rounded-2xl border py-3 text-sm font-bold transition-all ${
                 selected
                   ? "bg-primary/15 border-primary/30 text-primary"
                   : closed
@@ -924,12 +924,13 @@ function DatePicker({ form, onPick, hasError, isClosed }: {
             </button>
           );
         })}
-      </div>
-      <div className="flex justify-center">
         <button type="button" data-testid="master-other-date" onClick={() => setOpen((value) => !value)}
-          className="text-sm flex items-center gap-1.5 py-1 transition-colors"
-          style={{ color: isCustom ? "#FACC15" : "rgba(250,204,21,0.65)" }}>
-          📅 {isCustom ? pick(lang, `${fmtDateUzShort(form.date)} tanlandi`, `${fmtDateUzShort(form.date)} выбрано`) : pick(lang, "Boshqa sana ➔", "Другая дата ➔")}
+          className={`min-w-0 flex-1 truncate rounded-2xl border px-2 py-3 text-sm font-bold transition-all ${
+            isCustom
+              ? "border-primary/30 bg-primary/15 text-primary"
+              : "border-white/10 bg-background/60 text-muted-foreground hover:bg-white/5"
+          }`}>
+          📅 {isCustom ? fmtDateUzShort(form.date) : pick(lang, "Boshqa sana", "Другая дата")}
         </button>
       </div>
       {open && (
@@ -1467,12 +1468,13 @@ function WalkInTimeBlock({
             <TimePicker
               standardSlots={standardSlots}
               afterSlots={afterSlots}
-              showAfterHours={showAfterHours}
+              showAfterHours={form.date === todayStr() ? false : showAfterHours}
               onToggleAfterHours={onToggleAfterHours}
               todayPassed={todayPassed}
               value={form.time}
               onChange={(next) => setStart(next, false)}
               workEndStr={workEndStr}
+              hideExtraToggle={form.date === todayStr()}
             />
           ) : (
             <p className="rounded-2xl border border-dashed border-white/10 py-3 text-center text-sm text-muted-foreground">
