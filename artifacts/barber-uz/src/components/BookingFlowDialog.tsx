@@ -16,12 +16,13 @@ import {
   X,
   CheckCircle2,
   Loader2,
-  Clock,
   Plus,
   AlertTriangle,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Pencil,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "@/i18n/LanguageContext";
@@ -99,6 +100,59 @@ function fmtMins(total: number): string {
   return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(
     total % 60
   ).padStart(2, "0")}`;
+}
+
+function nowHHMM(): string {
+  return fmtMins(tashkentNowMinutes());
+}
+
+function shiftHHMM(hhmm: string, delta: number): string {
+  const next = Math.min(23 * 60 + 59, Math.max(0, toMins(hhmm) + delta));
+  return fmtMins(next);
+}
+
+type DayBooking = { clientName?: string | null; startTime: string; endTime: string };
+
+function timeRangeLabel(input: {
+  date: string;
+  start: string;
+  duration: number;
+  walkIn: boolean;
+  lang: string;
+}): string {
+  const end = input.duration > 0 ? fmtMins(toMins(input.start) + input.duration) : "";
+  const range = end ? `${input.start} → ${end}` : input.start;
+  const today = todayStr();
+  const tomorrow = tomorrowStr();
+  if (input.walkIn && input.date === today) return `${pick(input.lang, "Hozir", "Сейчас")} · ${range}`;
+  if (input.date === today) return `${pick(input.lang, "Bugun", "Сегодня")} · ${range}`;
+  if (input.date === tomorrow) return `${pick(input.lang, "Ertaga", "Завтра")} · ${range}`;
+  if (input.date) return `${fmtDateUzShort(input.date)} · ${range}`;
+  return range;
+}
+
+function timeClash(input: {
+  start: string;
+  duration: number;
+  bookings: DayBooking[];
+}): { overlap: DayBooking | null; nextGap: { booking: DayBooking; minutes: number } | null } {
+  if (!input.start || input.duration <= 0) return { overlap: null, nextGap: null };
+  const start = toMins(input.start);
+  const end = start + input.duration;
+  const rows = input.bookings.filter(
+    (row) => /^\d{2}:\d{2}$/.test(row.startTime) && /^\d{2}:\d{2}$/.test(row.endTime),
+  );
+  const overlap =
+    rows.find((row) => start < toMins(row.endTime) && end > toMins(row.startTime)) ?? null;
+  if (overlap) return { overlap, nextGap: null };
+  const upcoming = rows
+    .map((row) => ({ row, at: toMins(row.startTime) }))
+    .filter((item) => item.at >= end)
+    .sort((a, b) => a.at - b.at)[0];
+  if (!upcoming) return { overlap: null, nextGap: null };
+  const minutes = upcoming.at - end;
+  if (minutes > 15) return { overlap: null, nextGap: null };
+  return { overlap: null, nextGap: { booking: upcoming.row, minutes } };
 }
 
 function todayStr(): string {
@@ -1123,6 +1177,165 @@ function ExpenseForm({ onSaved }: { onClose?: () => void; onSaved: () => void })
   );
 }
 
+const TIME_CHIP =
+  "h-10 shrink-0 rounded-xl border px-3 text-sm font-semibold transition-all";
+
+function WalkInTimeBlock({
+  form,
+  onChange,
+  duration,
+  readyForSlots,
+  dayBookings,
+  standardSlots,
+  afterSlots,
+  showAfterHours,
+  onToggleAfterHours,
+  todayPassed,
+  workEndStr,
+  fieldError,
+}: {
+  form: FormState;
+  onChange: (patch: Partial<FormState>) => void;
+  duration: number;
+  readyForSlots: boolean;
+  dayBookings: DayBooking[];
+  standardSlots: string[];
+  afterSlots: string[];
+  showAfterHours: boolean;
+  onToggleAfterHours: () => void;
+  todayPassed: boolean;
+  workEndStr: string;
+  fieldError?: string;
+}) {
+  const { lang } = useTranslation();
+  const [walkIn, setWalkIn] = useState(true);
+  const [showClock, setShowClock] = useState(false);
+  const [showSlots, setShowSlots] = useState(false);
+  const start = form.time || nowHHMM();
+  const [hour = "00", minute = "00"] = start.split(":");
+  const clash = timeClash({ start, duration, bookings: dayBookings });
+
+  useEffect(() => {
+    if (form.time) return;
+    onChange({ time: nowHHMM() });
+    setWalkIn(true);
+  }, [form.time, onChange]);
+
+  function setStart(next: string, staysWalkIn: boolean) {
+    onChange({ time: next });
+    setWalkIn(staysWalkIn);
+  }
+
+  return (
+    <div data-booking-field="time">
+      <div className="flex items-center gap-2">
+        <div
+          className={`flex h-12 min-w-0 flex-1 items-center rounded-2xl border px-4 text-sm font-semibold ${
+            fieldError ? "border-red-500/70 text-foreground" : "border-primary/40 bg-background/60 text-foreground"
+          }`}
+        >
+          {timeRangeLabel({ date: form.date, start, duration, walkIn, lang })}
+        </div>
+        <button
+          type="button"
+          aria-label={pick(lang, "Aniq vaqt", "Точное время")}
+          onClick={() => setShowClock((open) => !open)}
+          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-primary/40 bg-background/60 text-primary"
+        >
+          <Pencil className="h-4 w-4" />
+        </button>
+      </div>
+
+      {showClock && (
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <select
+            aria-label={pick(lang, "Soat", "Час")}
+            value={hour}
+            onChange={(event) => setStart(`${event.target.value}:${minute}`, false)}
+            className={`${INPUT_BASE} ${INPUT_OK}`}
+          >
+            {Array.from({ length: 24 }, (_, value) => fmtMins(value * 60).slice(0, 2)).map((value) => (
+              <option key={value} value={value}>{value}</option>
+            ))}
+          </select>
+          <select
+            aria-label={pick(lang, "Daqiqa", "Минута")}
+            value={minute}
+            onChange={(event) => setStart(`${hour}:${event.target.value}`, false)}
+            className={`${INPUT_BASE} ${INPUT_OK}`}
+          >
+            {Array.from({ length: 60 }, (_, value) => String(value).padStart(2, "0")).map((value) => (
+              <option key={value} value={value}>{value}</option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      <div className="mt-2 flex items-center gap-2">
+        <button type="button" onClick={() => setStart(shiftHHMM(start, 1), walkIn)} className={`${TIME_CHIP} border-white/10 bg-background/60 text-foreground`}>
+          {pick(lang, "+1 daq", "+1 мин")}
+        </button>
+        <button type="button" onClick={() => setStart(shiftHHMM(start, 5), walkIn)} className={`${TIME_CHIP} border-white/10 bg-background/60 text-foreground`}>
+          {pick(lang, "+5 daq", "+5 мин")}
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowSlots((open) => !open)}
+          className={`${TIME_CHIP} ml-auto inline-flex items-center gap-1 ${
+            showSlots
+              ? "border-primary/40 bg-primary/15 text-primary"
+              : "border-white/10 bg-background/60 text-foreground"
+          }`}
+        >
+          {pick(lang, "Boshqa vaqt", "Другое время")}
+          <ChevronDown className={`h-4 w-4 transition-transform ${showSlots ? "rotate-180" : ""}`} />
+        </button>
+      </div>
+
+      {showSlots && (
+        <div className="mt-3">
+          {readyForSlots ? (
+            <TimePicker
+              standardSlots={standardSlots}
+              afterSlots={afterSlots}
+              showAfterHours={showAfterHours}
+              onToggleAfterHours={onToggleAfterHours}
+              todayPassed={todayPassed}
+              value={form.time}
+              onChange={(next) => setStart(next, false)}
+              workEndStr={workEndStr}
+            />
+          ) : (
+            <p className="rounded-2xl border border-dashed border-white/10 py-3 text-center text-sm text-muted-foreground">
+              {pick(lang, "Oldin xizmat va sanani tanlang", "Сначала выберите услугу и дату")}
+            </p>
+          )}
+        </div>
+      )}
+
+      {clash.overlap && (
+        <p className="mt-2 rounded-2xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs leading-relaxed text-amber-300">
+          {pick(
+            lang,
+            `Diqqat: ${clash.overlap.startTime} da ${clash.overlap.clientName?.trim() || "Mijoz"} ning broni bor (vaqt kesishadi).`,
+            `Внимание: в ${clash.overlap.startTime} есть запись клиента ${clash.overlap.clientName?.trim() || "Клиент"} (время пересекается).`,
+          )}
+        </p>
+      )}
+      {!clash.overlap && clash.nextGap && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          {pick(
+            lang,
+            `Keyingi bron: ${clash.nextGap.booking.startTime} (${clash.nextGap.minutes} daq vaqt qoladi)`,
+            `Следующая запись: ${clash.nextGap.booking.startTime} (осталось ${clash.nextGap.minutes} мин)`,
+          )}
+        </p>
+      )}
+      <FieldError message={fieldError} />
+    </div>
+  );
+}
+
 // ── Main booking form ─────────────────────────────────────────────────────────
 function BookingFormContent({
   form,
@@ -1136,6 +1349,7 @@ function BookingFormContent({
   onToggleAfterHours,
   todayPassed,
   workEndStr,
+  dayBookings,
   fieldErrors,
   scrollKey,
   saving,
@@ -1159,6 +1373,7 @@ function BookingFormContent({
   onToggleAfterHours: () => void;
   todayPassed: boolean;
   workEndStr: string;
+  dayBookings: DayBooking[];
   fieldErrors: FieldErrors;
   scrollKey: number;
   saving: boolean;
@@ -1324,42 +1539,20 @@ function BookingFormContent({
       </div>
 
       {/* 5. Vaqt */}
-      <div data-booking-field="time">
-        <FieldLabel required>
-          <span className="flex items-center gap-1.5">
-            <Clock className="w-3.5 h-3.5" />
-            {pick(lang, "Vaqt", "Время")}
-            {selectedSvc && (
-              <span className="text-xs text-primary ml-1">
-                ({selectedSvc.duration} {pick(lang, "daqiqa", "мин")})
-              </span>
-            )}
-          </span>
-        </FieldLabel>
-        {!readyForSlots ? (
-          <p
-            className={`text-sm text-muted-foreground py-3 text-center rounded-2xl border border-dashed ${
-              fieldErrors.time ? "border-red-500/70" : "border-white/10"
-            }`}
-          >
-            {pick(lang, "Oldin xizmat va sanani tanlang", "Сначала выберите услугу и дату")}
-          </p>
-        ) : (
-          <div className={fieldErrors.time ? "rounded-2xl ring-1 ring-red-500/70 p-2" : ""}>
-            <TimePicker
-              standardSlots={standardSlots}
-              afterSlots={afterSlots}
-              showAfterHours={showAfterHours}
-              onToggleAfterHours={onToggleAfterHours}
-              todayPassed={todayPassed}
-              value={form.time}
-              onChange={(t) => onChange({ time: t })}
-              workEndStr={workEndStr}
-            />
-          </div>
-        )}
-        <FieldError message={fieldErrors.time} />
-      </div>
+      <WalkInTimeBlock
+        form={form}
+        onChange={onChange}
+        duration={selectedSvc?.duration ?? 0}
+        readyForSlots={readyForSlots}
+        dayBookings={dayBookings}
+        standardSlots={standardSlots}
+        afterSlots={afterSlots}
+        showAfterHours={showAfterHours}
+        onToggleAfterHours={onToggleAfterHours}
+        todayPassed={todayPassed}
+        workEndStr={workEndStr}
+        fieldError={fieldErrors.time}
+      />
 
       {/* 6. Izoh */}
       <div>
@@ -1452,9 +1645,10 @@ export function BookingFlowDialog({ open, onOpenChange }: Props) {
 
   // ── Existing bookings (conflict detection) ────────────────────────────────
   const { data: bookingsData } = useListBookings({ date: form.date || todayStr() });
-  const bookedIntervals = bookingsToIntervals(
-    (bookingsData?.bookings ?? []).filter((b) => b.status !== "cancelled" && (b.status as string) !== "auto_cancelled" && (b.status as string) !== "no_show"),
+  const activeDayBookings = (bookingsData?.bookings ?? []).filter(
+    (b) => b.status !== "cancelled" && (b.status as string) !== "auto_cancelled" && (b.status as string) !== "no_show",
   );
+  const bookedIntervals = bookingsToIntervals(activeDayBookings);
 
   // Hours for the chosen weekday (Monday and Friday can differ).
   const dayHours = resolveDaySchedule(sched, form.date || todayStr());
@@ -1475,7 +1669,7 @@ export function BookingFlowDialog({ open, onOpenChange }: Props) {
 
   useEffect(() => {
     if (open) {
-      setForm({ ...EMPTY_FORM, date: todayStr() });
+      setForm({ ...EMPTY_FORM, date: todayStr(), time: nowHHMM() });
       setShowAddService(false);
       setShowAfterHours(false);
       setPendingAfterHours(false);
@@ -1768,6 +1962,7 @@ export function BookingFlowDialog({ open, onOpenChange }: Props) {
                     onToggleAfterHours={() => setShowAfterHours((v) => !v)}
                     todayPassed={todayPassed}
                     workEndStr={workEndStr}
+                    dayBookings={activeDayBookings}
                     fieldErrors={fieldErrors}
                     scrollKey={scrollKey}
                     saving={saving}
