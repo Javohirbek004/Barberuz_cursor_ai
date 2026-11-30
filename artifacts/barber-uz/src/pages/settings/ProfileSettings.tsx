@@ -432,15 +432,19 @@ function InfoForm({
             {avatarLetter}
           </div>
         )}
-        <label className="mt-2 text-xs text-primary cursor-pointer">
-          {isTeam ? t("profile.info.avatar_label.team") : t("profile.info.avatar_label.solo")}
-        </label>
-        <input
-          value={form.avatarUrl}
-          onChange={e => update("avatarUrl", e.target.value)}
-          placeholder="https://..."
-          className="mt-1 w-full px-3 py-2 rounded-xl bg-card border border-white/8 text-sm text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:border-primary/40 text-center"
-        />
+        {isTeam && (
+          <>
+            <label className="mt-2 text-xs text-primary cursor-pointer">
+              {t("profile.info.avatar_label.team")}
+            </label>
+            <input
+              value={form.avatarUrl}
+              onChange={e => update("avatarUrl", e.target.value)}
+              placeholder="https://..."
+              className="mt-1 w-full px-3 py-2 rounded-xl bg-card border border-white/8 text-sm text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:border-primary/40 text-center"
+            />
+          </>
+        )}
       </div>
 
       <div className="space-y-4">
