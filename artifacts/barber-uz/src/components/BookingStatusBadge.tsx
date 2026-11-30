@@ -43,7 +43,7 @@ const LOOK: Record<BookingVisualKey, { Icon: LucideIcon; badge: string; card: st
 };
 
 export function bookingLook(
-  booking: { status: string; date: string; startTime: string },
+  booking: { status: string; date: string; startTime: string; endTime?: string | null },
   now = Date.now(),
 ) {
   const view = bookingVisualStatus(booking, now);

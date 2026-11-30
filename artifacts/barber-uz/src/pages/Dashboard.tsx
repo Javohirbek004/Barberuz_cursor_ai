@@ -12,7 +12,7 @@ import {
 } from "@workspace/api-client-react";
 import type { Booking } from "@workspace/api-client-react";
 import { useToast } from "@/hooks/use-toast";
-import { bookingDay, bookingStartMs, isOpenBooking, tashkentClock } from "@/lib/booking-feed";
+import { bookingDay, isOpenBooking, tashkentClock, visitHasEnded } from "@/lib/booking-feed";
 import { BookingStatusBadge, BotUnlinkedBang, bookingLook, showsBotGap } from "@/components/BookingStatusBadge";
 import { Layout } from "@/components/Layout";
 import { openBarberBot } from "@/lib/bot-link";
@@ -534,12 +534,8 @@ function IndividualDashboard() {
   const openBookings = bookings
     .filter((b) => isOpenBooking(b.status) && bookingDay(b.date) === today)
     .sort((a, b) => a.startTime.localeCompare(b.startTime));
-  // A confirmed visit whose clock time has passed waits for Keldi / Kelmadi.
-  const awaitingClose = (b: Booking) => {
-    if (!isOpenBooking(b.status)) return false;
-    const start = bookingStartMs(b.date, b.startTime);
-    return Number.isFinite(start) && start < now.getTime();
-  };
+  // A confirmed visit waits for Keldi / Kelmadi after its end time.
+  const awaitingClose = (b: Booking) => isOpenBooking(b.status) && visitHasEnded(b, now.getTime());
   const reviewBookings = openBookings
     .filter((b) => bookingDay(b.date) === today && awaitingClose(b))
     .sort((a, b) => a.startTime.localeCompare(b.startTime));

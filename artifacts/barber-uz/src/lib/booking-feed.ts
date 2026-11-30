@@ -35,6 +35,17 @@ export function isElapsedBooking(date: string, startTime: string, now = Date.now
   return bookingStartMs(date, startTime) < now - GRACE_MS;
 }
 
+/** The visit is over once its end time is earlier than the current minute. */
+export function visitHasEnded(
+  booking: { date: string; startTime: string; endTime?: string | null },
+  now = Date.now(),
+): boolean {
+  const end = String(booking.endTime ?? "").trim();
+  const mark = /^\d{1,2}:\d{2}/.test(end) ? end : booking.startTime;
+  const at = bookingStartMs(booking.date, mark);
+  return Number.isFinite(at) && at < now;
+}
+
 const MONTH_SHORT = ["yan", "fev", "mar", "apr", "may", "iyun", "iyul", "avg", "sen", "okt", "noy", "dek"];
 
 function shiftDay(iso: string, days: number): string {
@@ -57,11 +68,11 @@ export function isOpenBooking(status: string): boolean {
 export type BookingVisualKey = "confirmed" | "pending_action" | "completed" | "no_show" | "cancelled";
 
 /**
- * The five labels the barber sees. A confirmed visit whose time has passed
+ * The five labels the barber sees. A confirmed visit whose end time has passed
  * is shown as waiting for Keldi / Kelmadi; the saved status stays confirmed.
  */
 export function bookingVisualStatus(
-  booking: { status: string; date: string; startTime: string },
+  booking: { status: string; date: string; startTime: string; endTime?: string | null },
   now = Date.now(),
 ): { key: BookingVisualKey; label: string } {
   const status = booking.status.trim().toLowerCase();
@@ -69,7 +80,7 @@ export function bookingVisualStatus(
   if (status === "no_show") return { key: "no_show", label: "Kelmadi" };
   if (status === "cancelled" || status === "auto_cancelled") return { key: "cancelled", label: "Bekor qilingan" };
   const stillOpen = status === "confirmed" || status === "pending";
-  if (stillOpen && bookingStartMs(booking.date, booking.startTime) < now) {
+  if (stillOpen && visitHasEnded(booking, now)) {
     return { key: "pending_action", label: "Yakunlash kutilmoqda" };
   }
   return { key: "confirmed", label: "Tasdiqlangan" };
