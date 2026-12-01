@@ -16,8 +16,21 @@ function rememberInstalled() {
   } catch { /* storage can be blocked */ }
 }
 
+type TelegramWindow = Window & {
+  Telegram?: { WebApp?: unknown };
+  TelegramWebviewProxy?: unknown;
+};
+
+export function isInsideTelegram(): boolean {
+  if (typeof window === "undefined") return false;
+  if (/Telegram/i.test(navigator.userAgent || "")) return true;
+  const view = window as TelegramWindow;
+  return Boolean(view.Telegram?.WebApp || view.TelegramWebviewProxy);
+}
+
 export function isInstalledApp(): boolean {
   if (typeof window === "undefined") return false;
+  if (isInsideTelegram()) return false;
   const ios = (navigator as Navigator & { standalone?: boolean }).standalone === true;
   const standalone = window.matchMedia("(display-mode: standalone)").matches;
   let saved = false;

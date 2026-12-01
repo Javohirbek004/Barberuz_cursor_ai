@@ -8,6 +8,7 @@ import { ChevronRight } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   installPromptReady,
+  isInsideTelegram,
   isInstalledApp,
   isIosBrowser,
   onInstallChange,
@@ -199,16 +200,27 @@ function BarberMemberSettings({ userName }: { userName: string }) {
 
 function InstallAppCard({ index }: { index: number }) {
   const { lang } = useTranslation();
-  const [hidden, setHidden] = useState(isInstalledApp);
-  const [help, setHelp] = useState<"ios" | "menu" | null>(null);
+  const [hidden, setHidden] = useState(() => isInstalledApp() && !isInsideTelegram());
+  const [help, setHelp] = useState<"ios" | "menu" | "telegram" | null>(null);
 
-  useEffect(() => onInstallChange(() => {
-    if (isInstalledApp()) setHidden(true);
-  }), []);
+  useEffect(() => {
+    if (isInsideTelegram()) setHidden(false);
+    return onInstallChange(() => {
+      if (isInsideTelegram()) {
+        setHidden(false);
+        return;
+      }
+      if (isInstalledApp()) setHidden(true);
+    });
+  }, []);
 
   if (hidden) return null;
 
   async function install() {
+    if (isInsideTelegram()) {
+      setHelp("telegram");
+      return;
+    }
     const result = await promptInstall();
     if (result === "accepted") {
       setHidden(true);
@@ -260,7 +272,15 @@ function InstallAppCard({ index }: { index: number }) {
               <h2 className="text-lg font-bold text-foreground">
                 {pick(lang, "Telefon ekraniga qo‘yish", "На экран телефона")}
               </h2>
-              {help === "ios" ? (
+              {help === "telegram" ? (
+                <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
+                  {pick(
+                    lang,
+                    "Sayt hozir Telegram ichida ochiq. Telefon ekraniga qo‘yish uchun shu saytni Chrome yoki Safari da oching, Sozlamalarga kiring va O‘rnatish tugmasini bosing.",
+                    "Сайт сейчас открыт внутри Telegram. Чтобы поставить на экран, откройте этот сайт в Chrome или Safari, зайдите в Настройки и нажмите «Установить».",
+                  )}
+                </p>
+              ) : help === "ios" ? (
                 <ol className="mt-4 space-y-3 text-sm text-foreground">
                   <li>{pick(lang, "1. Pastdagi Ulashish tugmasini bosing", "1. Нажмите «Поделиться» внизу")}</li>
                   <li>{pick(lang, "2. Asosiy ekranga qo‘shish ni tanlang", "2. Выберите «На экран Домой»")}</li>
