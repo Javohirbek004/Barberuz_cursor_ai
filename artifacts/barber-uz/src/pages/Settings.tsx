@@ -1,9 +1,18 @@
+import { useEffect, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { useTranslation } from "@/i18n/LanguageContext";
+import { pick } from "@/i18n/pick";
 import { Layout } from "@/components/Layout";
 import { Link } from "wouter";
 import { ChevronRight } from "lucide-react";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
+import {
+  installPromptReady,
+  isInstalledApp,
+  isIosBrowser,
+  onInstallChange,
+  promptInstall,
+} from "@/lib/pwa-install";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface MenuItem {
@@ -90,6 +99,7 @@ function IndividualSettings({ userName }: { userName: string }) {
         {items.map((item, i) => (
           <MenuRow key={item.label} item={item} index={i} />
         ))}
+        <InstallAppCard index={items.length} />
       </div>
     </>
   );
@@ -138,6 +148,7 @@ function TeamSettings({ brandName, userName }: { brandName: string; userName: st
         {items.map((item, i) => (
           <MenuRow key={item.label} item={item} index={i} />
         ))}
+        <InstallAppCard index={items.length} />
       </div>
     </>
   );
@@ -180,7 +191,101 @@ function BarberMemberSettings({ userName }: { userName: string }) {
         {items.map((item, i) => (
           <MenuRow key={item.label} item={item} index={i} />
         ))}
+        <InstallAppCard index={items.length} />
       </div>
+    </>
+  );
+}
+
+function InstallAppCard({ index }: { index: number }) {
+  const { lang } = useTranslation();
+  const [hidden, setHidden] = useState(isInstalledApp);
+  const [help, setHelp] = useState<"ios" | "menu" | null>(null);
+
+  useEffect(() => onInstallChange(() => {
+    if (isInstalledApp()) setHidden(true);
+  }), []);
+
+  if (hidden) return null;
+
+  async function install() {
+    const result = await promptInstall();
+    if (result === "accepted") {
+      setHidden(true);
+      return;
+    }
+    if (result === "dismissed") return;
+    if (!installPromptReady()) setHelp(isIosBrowser() ? "ios" : "menu");
+  }
+
+  return (
+    <>
+      <motion.div
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.1 + index * 0.04 }}
+      >
+        <div className="flex items-center gap-4 px-4 py-3.5 rounded-2xl border bg-card border-white/6">
+          <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center shrink-0 text-xl">
+            📱
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="font-semibold text-sm leading-tight text-foreground">
+              {pick(lang, "Ilovani telefon ekraniga qo‘yish", "Поставить на экран телефона")}
+            </p>
+            <p className="text-xs text-muted-foreground/70 mt-0.5">
+              {pick(lang, "Asosiy ekranga tez kirish uchun qo‘shish", "Для быстрого входа с главного экрана")}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void install()}
+            className="shrink-0 rounded-full bg-primary px-3 py-1.5 text-xs font-bold text-black"
+          >
+            {pick(lang, "O‘rnatish ↓", "Установить ↓")}
+          </button>
+        </div>
+      </motion.div>
+      <AnimatePresence>
+        {help && (
+          <motion.div className="fixed inset-0 z-[200] flex items-end" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+            <button type="button" className="absolute inset-0 bg-black/70" onClick={() => setHelp(null)} aria-label={pick(lang, "Yopish", "Закрыть")} />
+            <motion.div
+              initial={{ y: 40 }}
+              animate={{ y: 0 }}
+              exit={{ y: 40 }}
+              className="relative w-full rounded-t-3xl border border-white/10 bg-[#1c1c20] px-5 pb-8 pt-3"
+            >
+              <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-white/20" />
+              <h2 className="text-lg font-bold text-foreground">
+                {pick(lang, "Telefon ekraniga qo‘yish", "На экран телефона")}
+              </h2>
+              {help === "ios" ? (
+                <ol className="mt-4 space-y-3 text-sm text-foreground">
+                  <li>{pick(lang, "1. Pastdagi Ulashish tugmasini bosing", "1. Нажмите «Поделиться» внизу")}</li>
+                  <li>{pick(lang, "2. Asosiy ekranga qo‘shish ni tanlang", "2. Выберите «На экран Домой»")}</li>
+                  <li>{pick(lang, "3. Qo‘shish ni bosing", "3. Нажмите «Добавить»")}</li>
+                </ol>
+              ) : (
+                <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
+                  {pick(
+                    lang,
+                    "Brauzer menyusidan (uch nuqta) “Ilovani o‘rnatish” yoki “Asosiy ekranga qo‘shish” ni bosing.",
+                    "В меню браузера (три точки) нажмите «Установить приложение» или «Добавить на главный экран».",
+                  )}
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={() => setHelp(null)}
+                className="mt-6 w-full rounded-2xl bg-primary py-3 text-sm font-bold text-black"
+              >
+                {pick(lang, "Tushunarli", "Понятно")}
+              </button>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </>
   );
 }
