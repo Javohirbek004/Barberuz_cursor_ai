@@ -12,7 +12,7 @@ import {
 } from "@workspace/api-client-react";
 import type { Booking } from "@workspace/api-client-react";
 import { useToast } from "@/hooks/use-toast";
-import { bookingStartMs } from "@/lib/booking-feed";
+import { visitHasEnded } from "@/lib/booking-feed";
 import { BookingStatusBadge, BotLinkPrompt, bookingLook, showsBotGap } from "@/components/BookingStatusBadge";
 import { useAuth } from "@/hooks/useAuth";
 import { noteFromBooking, parseBookingNotes } from "@/lib/booking-note";
@@ -415,7 +415,7 @@ export function BookingDetailModal({
   const bookingStatus = booking.status as string;
   const look = bookingLook(booking);
   const isActive = bookingStatus !== "cancelled" && bookingStatus !== "auto_cancelled" && bookingStatus !== "completed" && bookingStatus !== "no_show";
-  const needsReview = isActive && bookingStartMs(booking.date, booking.startTime) < Date.now();
+  const needsReview = isActive && visitHasEnded(booking);
   const dateLabel = formatBookingDate(booking.date, lang);
   const phone = clientData?.phone ?? parsedPhone;
   const bookingLink = booking as { botLinked?: boolean };
