@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { useTranslation } from "@/i18n/LanguageContext";
 import { pick } from "@/i18n/pick";
 import { Layout } from "@/components/Layout";
 import { Link } from "wouter";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, X } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   installPromptReady,
@@ -202,6 +203,7 @@ function InstallAppCard({ index }: { index: number }) {
   const { lang } = useTranslation();
   const [hidden, setHidden] = useState(() => isInstalledApp() && !isInsideTelegram());
   const [help, setHelp] = useState<"ios" | "menu" | "telegram" | null>(null);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (isInsideTelegram()) setHidden(false);
@@ -216,18 +218,41 @@ function InstallAppCard({ index }: { index: number }) {
 
   if (hidden) return null;
 
+  function closeHelp() {
+    setHelp(null);
+    setCopied(false);
+  }
+
+  async function copySiteLink() {
+    const url = window.location.origin;
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      const input = document.createElement("textarea");
+      input.value = url;
+      input.setAttribute("readonly", "");
+      input.style.position = "fixed";
+      input.style.left = "-9999px";
+      document.body.appendChild(input);
+      input.select();
+      document.execCommand("copy");
+      input.remove();
+    }
+    setCopied(true);
+  }
+
   async function install() {
+    if (installPromptReady()) {
+      const result = await promptInstall();
+      if (result === "accepted") setHidden(true);
+      if (result === "unavailable") setHelp(isInsideTelegram() ? "telegram" : isIosBrowser() ? "ios" : "menu");
+      return;
+    }
     if (isInsideTelegram()) {
       setHelp("telegram");
       return;
     }
-    const result = await promptInstall();
-    if (result === "accepted") {
-      setHidden(true);
-      return;
-    }
-    if (result === "dismissed") return;
-    if (!installPromptReady()) setHelp(isIosBrowser() ? "ios" : "menu");
+    setHelp(isIosBrowser() ? "ios" : "menu");
   }
 
   return (
@@ -258,28 +283,49 @@ function InstallAppCard({ index }: { index: number }) {
           </button>
         </div>
       </motion.div>
-      <AnimatePresence>
-        {help && (
-          <motion.div className="fixed inset-0 z-[200] flex items-end" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            <button type="button" className="absolute inset-0 bg-black/70" onClick={() => setHelp(null)} aria-label={pick(lang, "Yopish", "Закрыть")} />
+      {help && createPortal(
+        <AnimatePresence>
+          <motion.div className="fixed inset-0 z-[400] flex items-end" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+            <button type="button" className="absolute inset-0 bg-black/80" onClick={closeHelp} aria-label={pick(lang, "Yopish", "Закрыть")} />
             <motion.div
               initial={{ y: 40 }}
               animate={{ y: 0 }}
               exit={{ y: 40 }}
-              className="relative w-full rounded-t-3xl border border-white/10 bg-[#1c1c20] px-5 pb-8 pt-3"
+              className="relative w-full rounded-t-3xl border border-white/10 bg-[#1c1c20] px-5 pb-8 pt-4"
             >
-              <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-white/20" />
-              <h2 className="text-lg font-bold text-foreground">
+              <button
+                type="button"
+                onClick={closeHelp}
+                className="absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-foreground"
+                aria-label={pick(lang, "Yopish", "Закрыть")}
+              >
+                <X className="h-4 w-4" />
+              </button>
+              <h2 className="pr-10 text-lg font-bold text-foreground">
                 {pick(lang, "Telefon ekraniga qo‘yish", "На экран телефона")}
               </h2>
               {help === "telegram" ? (
-                <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
-                  {pick(
-                    lang,
-                    "Sayt hozir Telegram ichida ochiq. Telefon ekraniga qo‘yish uchun shu saytni Chrome yoki Safari da oching, Sozlamalarga kiring va O‘rnatish tugmasini bosing.",
-                    "Сайт сейчас открыт внутри Telegram. Чтобы поставить на экран, откройте этот сайт в Chrome или Safari, зайдите в Настройки и нажмите «Установить».",
+                <div className="mt-4">
+                  <p className="text-sm leading-relaxed text-muted-foreground">
+                    {pick(
+                      lang,
+                      "Sayt hozir Telegram ichida ochiq. Telefon ekraniga qo‘yish uchun shu saytni Chrome yoki Safari da oching, Sozlamalarga kiring va O‘rnatish tugmasini bosing.",
+                      "Сайт сейчас открыт внутри Telegram. Чтобы поставить на экран, откройте этот сайт в Chrome или Safari, зайдите в Настройки и нажмите «Установить».",
+                    )}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void copySiteLink()}
+                    className="mt-4 w-full rounded-2xl border border-white/15 py-3 text-sm font-bold text-foreground"
+                  >
+                    {pick(lang, "Linkni nusxalash", "Скопировать ссылку")}
+                  </button>
+                  {copied && (
+                    <p className="mt-2 text-center text-sm font-semibold text-primary">
+                      {pick(lang, "Nusxalandi", "Скопировано")}
+                    </p>
                   )}
-                </p>
+                </div>
               ) : help === "ios" ? (
                 <ol className="mt-4 space-y-3 text-sm text-foreground">
                   <li>{pick(lang, "1. Pastdagi Ulashish tugmasini bosing", "1. Нажмите «Поделиться» внизу")}</li>
@@ -297,15 +343,16 @@ function InstallAppCard({ index }: { index: number }) {
               )}
               <button
                 type="button"
-                onClick={() => setHelp(null)}
+                onClick={closeHelp}
                 className="mt-6 w-full rounded-2xl bg-primary py-3 text-sm font-bold text-black"
               >
-                {pick(lang, "Tushunarli", "Понятно")}
+                {pick(lang, "Yopish", "Закрыть")}
               </button>
             </motion.div>
           </motion.div>
-        )}
-      </AnimatePresence>
+        </AnimatePresence>,
+        document.body,
+      )}
     </>
   );
 }
