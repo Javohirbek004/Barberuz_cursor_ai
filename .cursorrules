@@ -1,0 +1,18 @@
+# Zumio doimiy qoidalari
+
+Bu qoidalar barcha branchlarda amal qiladi. Sayt funksiyasidan oldin shu qoidalarga qarab ishlang.
+
+1. Foydalanuvchining aniq tasdig‘isiz Asosiy muhitga hech qachon tegilmasin va o‘zgartirish kiritilmasin:
+   - main branch
+   - www.zumio.uz
+   - Railway Asosiy muhiti (production)
+   - Asosiy Supabase (ZUMIO-MAIN)
+
+2. Barcha yangi funksiyalar, tajribalar, serverni qayta ishga tushirish va baza o‘zgarishlari faqat Test muhitida bajarilsin:
+   - test branch
+   - Railway Test muhiti
+   - Test Supabase (ZUMIO-TEST)
+
+3. Yangi vazifa boshlashdan oldin test branch main bilan tenglashtirilsin. Tenglashtirishda test dagi quyidagilar doim saqlansin va ustidan yozilmasin:
+   - vercel.json dagi test server manzili: https://workspaceapi-server-test-d4d52a3b.up.railway.app
+   - test bot sozlamasi: bot nomi serverdan olinadi, qattiq yozilgan asosiy bot nomi bilan almashtirilmasin
