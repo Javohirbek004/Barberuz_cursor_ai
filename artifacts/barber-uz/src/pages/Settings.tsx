@@ -8,12 +8,15 @@ import { Link } from "wouter";
 import { ChevronRight, X } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  chromeOpenHref,
   installPromptReady,
+  isAndroidDevice,
   isInsideTelegram,
   isInstalledApp,
   isIosBrowser,
   onInstallChange,
   promptInstall,
+  siteAddress,
 } from "@/lib/pwa-install";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -224,7 +227,7 @@ function InstallAppCard({ index }: { index: number }) {
   }
 
   async function copySiteLink() {
-    const url = window.location.origin;
+    const url = siteAddress();
     try {
       await navigator.clipboard.writeText(url);
     } catch {
@@ -242,14 +245,14 @@ function InstallAppCard({ index }: { index: number }) {
   }
 
   async function install() {
+    if (isInsideTelegram()) {
+      setHelp("telegram");
+      return;
+    }
     if (installPromptReady()) {
       const result = await promptInstall();
       if (result === "accepted") setHidden(true);
-      if (result === "unavailable") setHelp(isInsideTelegram() ? "telegram" : isIosBrowser() ? "ios" : "menu");
-      return;
-    }
-    if (isInsideTelegram()) {
-      setHelp("telegram");
+      if (result === "unavailable") setHelp(isIosBrowser() ? "ios" : "menu");
       return;
     }
     setHelp(isIosBrowser() ? "ios" : "menu");
@@ -309,8 +312,8 @@ function InstallAppCard({ index }: { index: number }) {
                   <p className="text-sm leading-relaxed text-muted-foreground">
                     {pick(
                       lang,
-                      "Sayt hozir Telegram ichida ochiq. Telefon ekraniga qo‘yish uchun shu saytni Chrome yoki Safari da oching, Sozlamalarga kiring va O‘rnatish tugmasini bosing.",
-                      "Сайт сейчас открыт внутри Telegram. Чтобы поставить на экран, откройте этот сайт в Chrome или Safari, зайдите в Настройки и нажмите «Установить».",
+                      "O‘rnatish uchun saytni Chrome yoki Safari’da oching.",
+                      "Для установки откройте сайт в Chrome или Safari.",
                     )}
                   </p>
                   <button
@@ -320,9 +323,17 @@ function InstallAppCard({ index }: { index: number }) {
                   >
                     {pick(lang, "Linkni nusxalash", "Скопировать ссылку")}
                   </button>
+                  {isAndroidDevice() && (
+                    <a
+                      href={chromeOpenHref()}
+                      className="mt-3 flex w-full items-center justify-center rounded-2xl border border-white/15 py-3 text-sm font-bold text-foreground"
+                    >
+                      {pick(lang, "Chrome’da ochish", "Открыть в Chrome")}
+                    </a>
+                  )}
                   {copied && (
                     <p className="mt-2 text-center text-sm font-semibold text-primary">
-                      {pick(lang, "Nusxalandi", "Скопировано")}
+                      {pick(lang, "Link nusxalandi", "Ссылка скопирована")}
                     </p>
                   )}
                 </div>

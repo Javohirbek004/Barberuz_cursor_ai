@@ -64,6 +64,23 @@ export function isIosBrowser(): boolean {
   return /iphone|ipad|ipod/i.test(ua) || ipad;
 }
 
+export function isAndroidDevice(): boolean {
+  if (typeof navigator === "undefined") return false;
+  if (/android/i.test(navigator.userAgent || "")) return true;
+  const view = window as TelegramWindow;
+  return view.Telegram?.WebApp?.platform === "android";
+}
+
+export function siteAddress(): string {
+  return window.location.origin;
+}
+
+export function chromeOpenHref(page = siteAddress()): string {
+  const url = new URL(page);
+  const fallback = encodeURIComponent(url.href);
+  return `intent://${url.host}/#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${fallback};end`;
+}
+
 export async function promptInstall(): Promise<"accepted" | "dismissed" | "unavailable"> {
   if (!deferred) return "unavailable";
   const prompt = deferred;
