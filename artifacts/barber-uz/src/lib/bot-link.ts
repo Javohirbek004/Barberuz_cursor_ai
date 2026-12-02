@@ -9,13 +9,7 @@ export const BOT_LINK_PENDING_KEY = "zumio_bot_link_pending";
 export function openBarberBot(barberId: string) {
   if (!barberId) return;
   try { localStorage.setItem(BOT_LINK_PENDING_KEY, "1"); } catch { /* storage can be blocked */ }
-  void fetch("/api/telegram/status")
-    .then((res) => res.json())
-    .then((data: { username?: unknown }) => cleanUsername(data?.username) || BARBER_CONNECT_BOT)
-    .catch(() => BARBER_CONNECT_BOT)
-    .then((name) => {
-      window.location.href = `https://t.me/${name}?start=${barberId}`;
-    });
+  window.location.href = `https://t.me/${BARBER_CONNECT_BOT}?start=${barberId}`;
 }
 
 let pending: Promise<string> | null = null;
