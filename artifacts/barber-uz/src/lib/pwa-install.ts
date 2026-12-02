@@ -19,6 +19,7 @@ function rememberInstalled() {
 type TelegramWebApp = {
   initData?: string;
   platform?: string;
+  openLink?: (url: string, options?: { try_instant_view?: boolean }) => void;
 };
 
 type TelegramWindow = Window & {
@@ -79,6 +80,24 @@ export function chromeOpenHref(page = siteAddress()): string {
   const url = new URL(page);
   const fallback = encodeURIComponent(url.href);
   return `intent://${url.host}/#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${fallback};end`;
+}
+
+export function openOutsideBrowser(): "opened" | "intent" | "unavailable" {
+  const page = siteAddress();
+  const webApp = (window as TelegramWindow).Telegram?.WebApp;
+  if (typeof webApp?.openLink === "function") {
+    try {
+      webApp.openLink(page, { try_instant_view: false });
+      return "opened";
+    } catch {
+      /* Telegram refused the outside open */
+    }
+  }
+  if (isAndroidDevice()) {
+    window.location.href = chromeOpenHref(page);
+    return "intent";
+  }
+  return "unavailable";
 }
 
 export async function promptInstall(): Promise<"accepted" | "dismissed" | "unavailable"> {

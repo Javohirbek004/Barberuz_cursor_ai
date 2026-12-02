@@ -8,13 +8,13 @@ import { Link } from "wouter";
 import { ChevronRight, X } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  chromeOpenHref,
   installPromptReady,
   isAndroidDevice,
   isInsideTelegram,
   isInstalledApp,
   isIosBrowser,
   onInstallChange,
+  openOutsideBrowser,
   promptInstall,
   siteAddress,
 } from "@/lib/pwa-install";
@@ -312,25 +312,28 @@ function InstallAppCard({ index }: { index: number }) {
                   <p className="text-sm leading-relaxed text-muted-foreground">
                     {pick(
                       lang,
-                      "O‘rnatish uchun saytni Chrome yoki Safari’da oching.",
-                      "Для установки откройте сайт в Chrome или Safari.",
+                      "O‘rnatish uchun saytni Chrome yoki Safari’da oching. U yerda hisobingizga qayta kirasiz, keyin ilovani telefon ekraniga qo‘shasiz.",
+                      "Для установки откройте сайт в Chrome или Safari. Там снова войдите в аккаунт и добавьте приложение на экран.",
                     )}
                   </p>
                   <button
                     type="button"
-                    onClick={() => void copySiteLink()}
+                    onClick={() => openOutsideBrowser()}
                     className="mt-4 w-full rounded-2xl border border-white/15 py-3 text-sm font-bold text-foreground"
+                  >
+                    {pick(
+                      lang,
+                      isAndroidDevice() ? "Chrome’da ochish" : "Brauzerda ochish",
+                      isAndroidDevice() ? "Открыть в Chrome" : "Открыть в браузере",
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void copySiteLink()}
+                    className="mt-3 w-full rounded-2xl border border-white/15 py-3 text-sm font-bold text-foreground"
                   >
                     {pick(lang, "Linkni nusxalash", "Скопировать ссылку")}
                   </button>
-                  {isAndroidDevice() && (
-                    <a
-                      href={chromeOpenHref()}
-                      className="mt-3 flex w-full items-center justify-center rounded-2xl border border-white/15 py-3 text-sm font-bold text-foreground"
-                    >
-                      {pick(lang, "Chrome’da ochish", "Открыть в Chrome")}
-                    </a>
-                  )}
                   {copied && (
                     <p className="mt-2 text-center text-sm font-semibold text-primary">
                       {pick(lang, "Link nusxalandi", "Ссылка скопирована")}
