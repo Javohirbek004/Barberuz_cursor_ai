@@ -814,18 +814,18 @@ function IndividualDashboard() {
                     <div className="flex gap-1.5 px-4 pb-3">
                       <button
                         type="button"
-                        data-testid={`keldi-${b.id}`}
-                        disabled={busyKey !== null}
-                        onClick={() => void markBookings([b], "completed")}
-                        className="flex flex-1 h-8 items-center justify-center gap-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-semibold disabled:opacity-40"
-                      ><CheckCircle2 className="h-3.5 w-3.5 shrink-0" />{pick(lang, "Keldi", "Пришёл")}</button>
-                      <button
-                        type="button"
                         data-testid={`kelmadi-${b.id}`}
                         disabled={busyKey !== null}
                         onClick={() => setNoShowTarget(b)}
                         className="flex flex-1 h-8 items-center justify-center gap-1 rounded-lg bg-red-500/10 border border-red-500/30 text-red-300 text-xs font-semibold disabled:opacity-40"
                       ><XCircle className="h-3.5 w-3.5 shrink-0" />{pick(lang, "Kelmadi", "Не пришёл")}</button>
+                      <button
+                        type="button"
+                        data-testid={`keldi-${b.id}`}
+                        disabled={busyKey !== null}
+                        onClick={() => void markBookings([b], "completed")}
+                        className="flex flex-1 h-8 items-center justify-center gap-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-semibold disabled:opacity-40"
+                      ><CheckCircle2 className="h-3.5 w-3.5 shrink-0" />{pick(lang, "Keldi", "Пришёл")}</button>
                     </div>
                   </Card>
                   );
