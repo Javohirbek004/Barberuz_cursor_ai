@@ -22,6 +22,7 @@ function formatUser(user: typeof usersTable.$inferSelect) {
     lang: user.lang,
     telegramVerified: user.telegramVerified,
     telegramId: user.telegramId,
+    onboardingCompleted: user.onboardingCompleted === true,
     createdAt: user.createdAt,
   };
 }

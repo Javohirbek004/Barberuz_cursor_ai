@@ -16,3 +16,50 @@ export function pathAfterAuth(): string {
   }
   return "/dashboard";
 }
+
+function forgetSignup() {
+  try {
+    localStorage.removeItem(ONBOARDING_PENDING_KEY);
+    localStorage.removeItem("barber_token");
+    localStorage.removeItem("barber_user");
+  } catch {
+    /* storage can be blocked */
+  }
+}
+
+/** The phone mark alone never opens the setup pages. The account on the server decides. */
+export function pathForAccount(user: { onboardingCompleted?: boolean } | null): "/onboarding" | "/dashboard" | "/register" {
+  if (!user) {
+    forgetSignup();
+    return "/register";
+  }
+  try {
+    if (user.onboardingCompleted === true) {
+      localStorage.removeItem(ONBOARDING_PENDING_KEY);
+      localStorage.setItem(ONBOARDING_COMPLETED_KEY, "true");
+      return "/dashboard";
+    }
+    if (localStorage.getItem(ONBOARDING_PENDING_KEY) === "1") return "/onboarding";
+  } catch {
+    /* storage can be blocked */
+  }
+  return "/dashboard";
+}
+
+/** Ask the server who this phone is before choosing registration, setup, or the main page. */
+export async function accountStartPath(): Promise<"/onboarding" | "/dashboard" | "/register"> {
+  let token = "";
+  try { token = localStorage.getItem("barber_token") || ""; } catch { return "/register"; }
+  if (!token || token.startsWith("barber_token_")) {
+    try { localStorage.removeItem(ONBOARDING_PENDING_KEY); } catch { /* storage can be blocked */ }
+    return "/register";
+  }
+  try {
+    const res = await fetch("/api/auth/me", { headers: { Authorization: `Bearer ${token}` } });
+    if (!res.ok) return pathForAccount(null);
+    const user = await res.json() as { onboardingCompleted?: boolean };
+    return pathForAccount(user);
+  } catch {
+    return pathAfterAuth() === "/onboarding" ? "/onboarding" : "/dashboard";
+  }
+}

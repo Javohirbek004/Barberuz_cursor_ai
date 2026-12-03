@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { BottomNav } from "./BottomNav";
 import { useLocation } from "wouter";
 import { touchThisDevice } from "@/lib/device";
-import { pathAfterAuth } from "@/lib/onboarding";
+import { accountStartPath, pathAfterAuth } from "@/lib/onboarding";
 import { BOT_LINK_PENDING_KEY } from "@/lib/bot-link";
 
 const BOT_TOAST_SEEN_KEY = "zumio_bot_hello_seen";
@@ -99,7 +99,13 @@ export function Layout({ children, hideBottomNav }: { children: ReactNode; hideB
   useEffect(() => { touchThisDevice(); }, []);
 
   useEffect(() => {
-    if (pathAfterAuth() === "/onboarding" && location !== "/onboarding") navigate("/onboarding");
+    if (pathAfterAuth() !== "/onboarding" || location === "/onboarding") return;
+    let live = true;
+    accountStartPath().then((path) => {
+      if (!live || path === "/dashboard") return;
+      navigate(path);
+    });
+    return () => { live = false; };
   }, [location, navigate]);
 
   return (
