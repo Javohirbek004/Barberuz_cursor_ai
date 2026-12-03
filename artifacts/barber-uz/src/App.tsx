@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Switch, Route, Router as WouterRouter, Redirect } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
@@ -27,7 +28,7 @@ import BarberSetup from "@/pages/BarberSetup";
 import BarberPublicPage from "@/pages/BarberPublicPage";
 import BarberByIdPage from "@/pages/BarberByIdPage";
 import Onboarding from "@/pages/Onboarding";
-import { pathAfterAuth } from "@/lib/onboarding";
+import { accountStartPath } from "@/lib/onboarding";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -38,17 +39,23 @@ const queryClient = new QueryClient({
   },
 });
 
-/** Smart root redirect — checks for token without blocking render */
+/** Smart root redirect — the server, not an old phone mark, picks the first screen. */
 function RootRedirect() {
   const params = new URLSearchParams(window.location.search);
   const entry = params.get("entry");
+  const [target, setTarget] = useState<string | null>(entry ? "entry" : null);
+  useEffect(() => {
+    if (entry) return;
+    let live = true;
+    accountStartPath().then((path) => { if (live) setTarget(path); });
+    return () => { live = false; };
+  }, [entry]);
   if (entry) {
     const bot = params.get("bot") === "ulandi" ? "&bot=ulandi" : "";
     return <Redirect to={`/dashboard?entry=${encodeURIComponent(entry)}${bot}`} />;
   }
-  const token = localStorage.getItem("barber_token");
-  if (!token) return <Redirect to="/register" />;
-  return <Redirect to={pathAfterAuth()} />;
+  if (!target) return null;
+  return <Redirect to={target} />;
 }
 
 function AppRoutes() {

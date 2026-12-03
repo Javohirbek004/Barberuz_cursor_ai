@@ -17,7 +17,7 @@ import { motion } from "framer-motion";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useBotUsername } from "@/lib/bot-link";
-import { pathAfterAuth } from "@/lib/onboarding";
+import { pathAfterAuth, pathForAccount } from "@/lib/onboarding";
 import { signupSlug } from "@/lib/signup-name";
 
 const LAST_SLUG_KEY = "zumio_last_slug";
@@ -72,9 +72,10 @@ export default function Login() {
     const token = localStorage.getItem("barber_token");
     if (!token || resetSuccess) return;
     fetch("/api/auth/me", { headers: { Authorization: `Bearer ${token}` } })
-      .then((r) => {
+      .then(async (r) => {
         if (r.ok) {
-          navigate(pathAfterAuth());
+          const user = await r.json() as { onboardingCompleted?: boolean };
+          navigate(pathForAccount(user));
         } else {
           localStorage.removeItem("barber_token");
           localStorage.removeItem("barber_user");

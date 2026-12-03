@@ -17,7 +17,7 @@ import { BookingStatusBadge, BotUnlinkedBang, bookingLook, showsBotGap } from "@
 import { Layout } from "@/components/Layout";
 import { BookingRowsSkeleton, DashboardSkeleton } from "@/components/PageSkeletons";
 import { openBarberBot } from "@/lib/bot-link";
-import { ONBOARDING_GREET_KEY } from "@/lib/onboarding";
+import { ONBOARDING_GREET_KEY, ONBOARDING_PENDING_KEY } from "@/lib/onboarding";
 import { NoShowConfirmModal } from "@/components/NoShowConfirmModal";
 import { Card } from "@/components/ui/card";
 import {
@@ -1063,13 +1063,15 @@ function ProfileEntry({ entry, onDone }: { entry: string; onDone: () => void }) 
         if (cancelled || !data?.token || !data?.user) throw new Error("entry");
         localStorage.setItem("barber_token", data.token);
         localStorage.setItem("barber_user", JSON.stringify(data.user));
+        // The Telegram link opens the account. It must not resume an old setup.
+        localStorage.removeItem(ONBOARDING_PENDING_KEY);
         const stay = new URLSearchParams(window.location.search).get("bot") === "ulandi"
           ? "/dashboard?bot=ulandi"
           : "/dashboard";
         window.history.replaceState({}, "", stay);
         onDone();
       } catch {
-        if (!cancelled) navigate("/login");
+        if (!cancelled) navigate("/register");
       }
     })();
     return () => {

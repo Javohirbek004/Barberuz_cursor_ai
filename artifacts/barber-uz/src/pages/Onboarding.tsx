@@ -13,7 +13,7 @@ import {
   writeScheduleJson,
   type WeekSchedule,
 } from "@/lib/schedule";
-import { ONBOARDING_COMPLETED_KEY, ONBOARDING_GREET_KEY, ONBOARDING_HINT_KEY, ONBOARDING_PENDING_KEY, ONBOARDING_INTRO_KEY } from "@/lib/onboarding";
+import { ONBOARDING_COMPLETED_KEY, ONBOARDING_GREET_KEY, ONBOARDING_HINT_KEY, ONBOARDING_PENDING_KEY, ONBOARDING_INTRO_KEY, accountStartPath, pathForAccount } from "@/lib/onboarding";
 
 function WaitTicks() {
   return (
@@ -396,8 +396,11 @@ export default function Onboarding() {
   const galleryRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (!token()) navigate("/register");
-    else if (localStorage.getItem(ONBOARDING_PENDING_KEY) !== "1") navigate("/dashboard");
+    let live = true;
+    accountStartPath().then((path) => {
+      if (live && path !== "/onboarding") navigate(path);
+    });
+    return () => { live = false; };
   }, [navigate]);
 
   useEffect(() => {
@@ -615,16 +618,30 @@ export default function Onboarding() {
           ...(gallery.length > 0 ? { galleryImages: JSON.stringify(gallery) } : {}),
         };
         let saved = false;
+        let denied = false;
+        const saveProfile = () => api("/api/settings/profile", "PUT", profile);
         try {
-          await api("/api/settings/profile", "PUT", profile);
+          await saveProfile();
           saved = true;
-        } catch {
-          try {
-            await api("/api/settings/profile", "PUT", profile);
-            saved = true;
-          } catch { /* the page stays hidden until this save succeeds */ }
+        } catch (err) {
+          const status = err && typeof err === "object" && "status" in err ? Number((err as { status?: number }).status) : 0;
+          if (status === 401) denied = true;
+          else {
+            try {
+              await saveProfile();
+              saved = true;
+            } catch (again) {
+              const againStatus = again && typeof again === "object" && "status" in again ? Number((again as { status?: number }).status) : 0;
+              if (againStatus === 401) denied = true;
+            }
+          }
         }
         if (!saved) {
+          if (denied || !token()) {
+            pathForAccount(null);
+            navigate("/register");
+            return;
+          }
           warn(t("Sahifa ochilmadi. Yana bir bor bosing", "Страница не открылась. Нажмите ещё раз"));
           return;
         }
