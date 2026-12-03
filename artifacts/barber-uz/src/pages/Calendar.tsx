@@ -3,7 +3,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { Layout } from "@/components/Layout";
 import { BookingRowsSkeleton } from "@/components/PageSkeletons";
 import { motion, AnimatePresence } from "framer-motion";
-import { ChevronLeft, ChevronRight, ChevronDown, ChevronUp, CalendarDays } from "lucide-react";
+import { CheckCircle2, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, CalendarDays, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useListBookings, useGetDashboardStats, useGetProfile, useUpdateBooking, getListClientsQueryKey } from "@workspace/api-client-react";
@@ -393,15 +393,15 @@ function IndividualCalendar() {
                         data-testid={`cal-keldi-${b.id}`}
                         disabled={busyKey !== null}
                         onClick={() => void markBooking(b, "completed")}
-                        className="flex-1 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-semibold disabled:opacity-40"
-                      >✅ Keldi</button>
+                        className="flex flex-1 h-8 items-center justify-center gap-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-semibold disabled:opacity-40"
+                      ><CheckCircle2 className="h-3.5 w-3.5 shrink-0" />Keldi</button>
                       <button
                         type="button"
                         data-testid={`cal-kelmadi-${b.id}`}
                         disabled={busyKey !== null}
                         onClick={() => setNoShowTarget(b)}
-                        className="flex-1 h-8 rounded-lg bg-red-500/10 border border-red-500/30 text-red-300 text-xs font-semibold disabled:opacity-40"
-                      >❌ Kelmadi</button>
+                        className="flex flex-1 h-8 items-center justify-center gap-1 rounded-lg bg-red-500/10 border border-red-500/30 text-red-300 text-xs font-semibold disabled:opacity-40"
+                      ><XCircle className="h-3.5 w-3.5 shrink-0" />Kelmadi</button>
                     </div>
                   </div>
                   );
