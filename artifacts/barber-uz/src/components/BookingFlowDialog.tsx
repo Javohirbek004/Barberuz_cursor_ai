@@ -276,6 +276,12 @@ function todayStr(): string {
   return new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Tashkent" });
 }
 
+/** The gold “start now” label is only for today at the current minute. */
+function startsAtCurrentMinute(input: { date: string; time: string; today: string; now: string }): boolean {
+  if (input.date !== input.today) return false;
+  return input.time === "" || input.time === input.now;
+}
+
 function tomorrowStr(): string {
   const d = new Date();
   d.setDate(d.getDate() + 1);
@@ -1586,6 +1592,18 @@ function BookingFormContent({
     nameJustFilled: nameFilledNote,
   });
   const showFound = lookupView === "found";
+  const [nowLabel, setNowLabel] = useState(nowHHMM);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowLabel(nowHHMM()), 15000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const startsNow = startsAtCurrentMinute({
+    date: form.date,
+    time: form.time,
+    today: todayStr(),
+    now: nowLabel,
+  });
+  const startNowLabel = form.time || nowLabel;
 
   useEffect(() => {
     if (!nameFilledNote) return;
@@ -1757,7 +1775,9 @@ function BookingFormContent({
         className={`w-full h-14 rounded-2xl font-bold text-base transition-all flex items-center justify-center gap-2 ${
           saving || saved
             ? "bg-green-500/80 text-white"
-            : "bg-green-500 hover:bg-green-400 text-white shadow-lg shadow-green-500/25 hover:-translate-y-0.5"
+            : startsNow
+              ? "bg-[#F0B428] hover:bg-[#e3aa24] text-black shadow-lg shadow-[#F0B428]/25 hover:-translate-y-0.5"
+              : "bg-green-500 hover:bg-green-400 text-white shadow-lg shadow-green-500/25 hover:-translate-y-0.5"
         }`}
       >
         {saving ? (
@@ -1770,6 +1790,8 @@ function BookingFormContent({
             <CheckCircle2 className="w-5 h-5" />
             {pick(lang, "Saqlandi!", "Сохранено!")}
           </>
+        ) : startsNow ? (
+          pick(lang, `Hozir boshlash (${startNowLabel})`, `Начать сейчас (${startNowLabel})`)
         ) : (
           pick(lang, "Saqlash", "Сохранить")
         )}
