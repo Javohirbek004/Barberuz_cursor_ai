@@ -530,7 +530,7 @@ export function BookingDetailModal({
                 className="flex items-center justify-center gap-1.5 h-10 rounded-xl border border-red-500/30 text-red-400 text-xs font-semibold hover:bg-red-500/10 active:scale-[0.98] transition-all disabled:opacity-40"
               >
                 <XCircle className="w-3.5 h-3.5" />
-                {pick(lang, "❌ Kelmadi", "❌ Не пришёл")}
+                {pick(lang, "Kelmadi", "Не пришёл")}
               </button>
               <button
                 type="button"
@@ -540,7 +540,7 @@ export function BookingDetailModal({
                 className="flex items-center justify-center gap-1.5 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/25 text-emerald-400 text-xs font-semibold hover:bg-emerald-500/25 active:scale-[0.98] transition-all disabled:opacity-40"
               >
                 <CheckCircle className="w-3.5 h-3.5" />
-                {isBusy ? "..." : pick(lang, "✅ Keldi", "✅ Пришёл")}
+                {isBusy ? "..." : pick(lang, "Keldi", "Пришёл")}
               </button>
             </div>
           )}
