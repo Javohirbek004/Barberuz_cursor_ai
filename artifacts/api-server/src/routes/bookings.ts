@@ -169,19 +169,8 @@ router.post("/", authenticate, async (req, res) => {
     const typedName = typeof clientName === "string" ? clientName.trim() : "";
     const resolvedName = typedName || await nextGuestName(user.id);
 
-    // "Oraliq tanaffus": keep the barber's preparation gap between two services.
-    const bufferMins = typeof user.bufferTime === "number" ? user.bufferTime : 10;
-    const clash = await findBookingConflict({
-      barberId: user.id,
-      date,
-      startTime,
-      endTime,
-      bufferMins,
-    });
-    if (clash) {
-      res.status(409).json({ error: "conflict", message: "Tanlangan vaqt allaqachon band" });
-      return;
-    }
+    // The add window already warns when this time overlaps another booking.
+    // The barber can still save it, and it stays a normal booking on the schedule.
 
     // Auto-resolve service name from serviceId
     let resolvedServiceName: string | null = null;
