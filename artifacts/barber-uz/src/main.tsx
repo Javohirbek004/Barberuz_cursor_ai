@@ -2,15 +2,14 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import "./index.css";
 import { applyTheme } from "./hooks/useTheme";
-import { captureInstallPrompt } from "./lib/pwa-install";
 
 // Dark look only. A previously saved light choice is cleared here.
 applyTheme();
-captureInstallPrompt();
+// The site stays a normal page. Drop any earlier home-screen install worker.
 if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js").catch(() => {});
-  });
+  navigator.serviceWorker.getRegistrations()
+    .then((regs) => { regs.forEach((reg) => { void reg.unregister(); }); })
+    .catch(() => {});
 }
 
 // Remember a return from the bot before any page code can drop the address.
