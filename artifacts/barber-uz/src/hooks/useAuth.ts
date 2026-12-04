@@ -86,8 +86,8 @@ export function useAuth(requireAuth = true) {
     isLoading,
     isAuthenticated: !!user,
     logout: () => {
-      endSession();
       if (!isBarberMember) logoutMutation.mutate();
+      endSession();
     },
   };
 }

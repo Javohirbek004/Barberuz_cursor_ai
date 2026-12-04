@@ -31,9 +31,9 @@ import { findClientByPhone } from "./client-lookup";
 import { BotPhoneTakenError, findBarberBySharedContact, planSharedBarberPhone } from "./barber-contact-phone";
 import { normalizePhone, phoneKey } from "./phone";
 import { generateToken, makePasswordHash, signAppEntry } from "./auth";
-import { barberEntryMarkup } from "./barber-entry-keyboard";
+import { barberEntryMarkup, barberEntryState, type BarberEntryKeyboard } from "./barber-entry-keyboard";
 import { bindBarberTelegramChat } from "./barber-telegram";
-import { bumpSessionEpoch } from "./session-epoch";
+import { bumpSessionEpoch, clearSignedOut } from "./session-epoch";
 import { consumeRateLimit } from "./rate-limit";
 import {
   callbackBookingId,
@@ -488,6 +488,7 @@ async function buildLoginUrl(userId: string): Promise<string> {
   const code = randomBytes(8).toString("hex"); // 16-char hex code
   const url = `${base}/login?tg_code=${code}`;
   if (!validateAppUrl(url)) return "";
+  await clearSignedOut(userId);
   const [account] = await db
     .select({ sessionEpoch: usersTable.sessionEpoch })
     .from(usersTable)
@@ -832,6 +833,15 @@ async function sendVerificationSuccess(chatId: number, userId: string, extraDele
     await new Promise((resolve) => setTimeout(resolve, 120));
     await callTelegram("deleteMessage", { chat_id: chatId, message_id: greetingId });
   }
+}
+
+async function pinBarberEntryKeyboard(chatId: string, keyboard: BarberEntryKeyboard) {
+  await callTelegram("sendMessage", {
+    chat_id: Number(chatId),
+    text: "\u2060",
+    disable_notification: true,
+    reply_markup: keyboard,
+  }).catch(() => {});
 }
 
 async function sendAppEntryLink(chatId: number, from: Record<string, unknown> | undefined) {
@@ -2003,6 +2013,7 @@ async function handleAuthPhoneContact(
     updatedAt: new Date(),
   }).where(eq(usersTable.id, foundUser.id));
 
+  await clearSignedOut(foundUser.id);
   const token = generateToken(foundUser.id, 7 * 24 * 60 * 60, foundUser.sessionEpoch ?? 0);
   pendingLoginResults.set(pending.code, {
     token,
@@ -2501,9 +2512,12 @@ export async function notifyBarberSelfCancel(barberId: string): Promise<void> {
     .limit(1);
   const selfChat = barber ? await bindBarberTelegramChat(barber) : null;
   if (!selfChat) return;
+  let entryMarkup = null;
+  try { entryMarkup = await barberEntryMarkup(selfChat); } catch { /* the note must still go out */ }
   await callTelegram("sendMessage", {
     chat_id: Number(selfChat),
     text: BARBER_SELF_CANCEL_TEXT,
+    ...(entryMarkup ? { reply_markup: entryMarkup } : {}),
   });
 }
 
@@ -2587,7 +2601,8 @@ export async function sendBarberBookingNotification(
         `━━━━━━━━━━━━━━━━━━\n` +
         `🌐 <i>Ushbu bron mijoz tomonidan sahifa orqali band qilindi va kalendaringizga qo'shildi.</i>`;
 
-    try { await barberEntryMarkup(chat); } catch { /* the alert must still go out */ }
+    let entryState = null;
+    try { entryState = await barberEntryState(chat); } catch { /* the alert must still go out */ }
     const cancelButton = session?.bookingId
       ? barberCancelKeyboard(session.bookingId, ru)
       : {
@@ -2609,6 +2624,9 @@ export async function sendBarberBookingNotification(
       }) as { ok?: boolean } | null;
     }
     if (!sent?.ok) return;
+    if (entryState?.justShown && entryState.keyboard) {
+      await pinBarberEntryKeyboard(chat, entryState.keyboard);
+    }
     await rememberBarberNotice(session?.bookingId, sent);
 
     await db
@@ -2669,7 +2687,8 @@ export async function sendDirectBookingNotification(params: {
       `\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n` +
       `Ushbu bron sartarosh tomonidan ilova orqali qo\u2018shildi.`;
 
-    try { await barberEntryMarkup(chat); } catch { /* the alert must still go out */ }
+    let entryState = null;
+    try { entryState = await barberEntryState(chat); } catch { /* the alert must still go out */ }
     const payload = {
       chat_id: Number(chat),
       text,
@@ -2683,6 +2702,9 @@ export async function sendDirectBookingNotification(params: {
       sent = await callTelegram("sendMessage", payload) as { ok?: boolean } | null;
     }
     if (!sent?.ok) return;
+    if (entryState?.justShown && entryState.keyboard) {
+      await pinBarberEntryKeyboard(chat, entryState.keyboard);
+    }
     await rememberBarberNotice(params.bookingId, sent);
 
     log("direct_booking_notified", { barberId: params.barberId, telegramUserId: chat });

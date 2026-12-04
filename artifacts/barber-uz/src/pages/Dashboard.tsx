@@ -18,6 +18,7 @@ import { Layout } from "@/components/Layout";
 import { BookingRowsSkeleton, DashboardSkeleton } from "@/components/PageSkeletons";
 import { openBarberBot } from "@/lib/bot-link";
 import { ONBOARDING_GREET_KEY, ONBOARDING_PENDING_KEY } from "@/lib/onboarding";
+import { entryFailurePath } from "@/lib/entry-destination";
 import { NoShowConfirmModal } from "@/components/NoShowConfirmModal";
 import { Card } from "@/components/ui/card";
 import {
@@ -1053,14 +1054,18 @@ function ProfileEntry({ entry, onDone }: { entry: string; onDone: () => void }) 
     let cancelled = false;
     (async () => {
       try {
+        const gate = new URLSearchParams(window.location.search).get("gate") === "1";
         const res = await fetch("/api/auth/entry", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ entry }),
+          body: JSON.stringify({ entry, respectSignOut: gate }),
         });
-        if (!res.ok) throw new Error("entry");
-        const data = await res.json();
-        if (cancelled || !data?.token || !data?.user) throw new Error("entry");
+        const data = await res.json().catch(() => null) as { token?: string; user?: unknown; error?: string } | null;
+        if (!res.ok || !data?.token || !data?.user) {
+          if (!cancelled) navigate(entryFailurePath(data?.error));
+          return;
+        }
+        if (cancelled) return;
         localStorage.setItem("barber_token", data.token);
         localStorage.setItem("barber_user", JSON.stringify(data.user));
         // The Telegram link opens the account. It must not resume an old setup.

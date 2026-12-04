@@ -3,6 +3,7 @@ import { randomBytes } from "crypto";
 import { db, usersTable } from "@workspace/db";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
 import { makePasswordHash, verifyPassword, generateToken, authenticate, getUser, secretsEqual, readAppEntry } from "../lib/auth";
+import { clearSignedOut, markSignedOut } from "../lib/session-epoch";
 import { clearRateLimit, clientIp, consumeRateLimit } from "../lib/rate-limit";
 import { getTelegramLoginResult, storeLoginToken } from "../lib/telegram-bot";
 import { getLivePendingRegistration, openAccountFromPending, savePendingRegistration } from "../lib/pending-registration";
@@ -141,6 +142,7 @@ router.post("/login", async (req, res) => {
     clearRateLimit(`login:id:${ip}:${ident}`);
 
     // Accounts saved in the old fast format are quietly re-saved with the strong one.
+    await clearSignedOut(user.id);
     if (check.needsUpgrade) {
       await db.update(usersTable)
         .set({ passwordHash: await makePasswordHash(password) })
@@ -159,8 +161,14 @@ router.post("/login", async (req, res) => {
   }
 });
 
-router.post("/logout", (_req, res) => {
-  res.json({ success: true, message: "Logged out" });
+router.post("/logout", authenticate, async (req, res) => {
+  try {
+    await markSignedOut(getUser(req).id);
+    res.json({ success: true, message: "Logged out" });
+  } catch (err) {
+    console.error("[Auth] logout error:", err);
+    res.status(500).json({ error: "server_error" });
+  }
 });
 
 /** The confirmation button opens this. The stay lasts until the person logs out. */
@@ -187,6 +195,12 @@ router.post("/entry", async (req, res) => {
       res.status(401).json({ error: "unauthorized" });
       return;
     }
+    const respectSignOut = req.body?.respectSignOut === true;
+    if (respectSignOut && user.signedOut) {
+      res.status(401).json({ error: "signed_out" });
+      return;
+    }
+    if (user.signedOut) await clearSignedOut(user.id);
     const token = generateToken(user.id, ENTRY_STAY_SEC, user.sessionEpoch ?? 0);
     res.json({ token, user: formatUser(user) });
   } catch (err) {

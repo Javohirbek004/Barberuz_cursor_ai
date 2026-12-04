@@ -52,7 +52,8 @@ function RootRedirect() {
   }, [entry]);
   if (entry) {
     const bot = params.get("bot") === "ulandi" ? "&bot=ulandi" : "";
-    return <Redirect to={`/dashboard?entry=${encodeURIComponent(entry)}${bot}`} />;
+    const gate = params.get("gate") === "1" ? "&gate=1" : "";
+    return <Redirect to={`/dashboard?entry=${encodeURIComponent(entry)}${bot}${gate}`} />;
   }
   if (!target) return null;
   return <Redirect to={target} />;

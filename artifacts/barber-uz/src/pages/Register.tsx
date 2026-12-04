@@ -66,7 +66,8 @@ export default function Register() {
   const entryCode = signupParams.get("entry");
   if (entryCode) {
     const bot = signupParams.get("bot") === "ulandi" ? "&bot=ulandi" : "";
-    return <Redirect to={`/dashboard?entry=${encodeURIComponent(entryCode)}${bot}`} />;
+    const gate = signupParams.get("gate") === "1" ? "&gate=1" : "";
+    return <Redirect to={`/dashboard?entry=${encodeURIComponent(entryCode)}${bot}${gate}`} />;
   }
 
   const [formData, setFormData] = useState({

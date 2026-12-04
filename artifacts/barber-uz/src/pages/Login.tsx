@@ -131,7 +131,8 @@ export default function Login() {
   };
 
   if (entryCode) {
-    return <Redirect to={`/dashboard?entry=${encodeURIComponent(entryCode)}`} />;
+    const gate = resetParams.get("gate") === "1" ? "&gate=1" : "";
+    return <Redirect to={`/dashboard?entry=${encodeURIComponent(entryCode)}${gate}`} />;
   }
 
   return (

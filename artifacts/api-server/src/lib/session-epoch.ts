@@ -2,6 +2,19 @@ import { db, loginDevicesTable, usersTable } from "@workspace/db";
 import { and, eq, isNull, ne } from "drizzle-orm";
 import { generateToken } from "./auth";
 
+export async function markSignedOut(userId: string): Promise<void> {
+  await db.update(usersTable)
+    .set({ signedOut: true, updatedAt: new Date() })
+    .where(eq(usersTable.id, userId));
+  await bumpSessionEpoch(userId);
+}
+
+export async function clearSignedOut(userId: string): Promise<void> {
+  await db.update(usersTable)
+    .set({ signedOut: false, updatedAt: new Date() })
+    .where(eq(usersTable.id, userId));
+}
+
 export async function bumpSessionEpoch(
   userId: string,
   keepDeviceKey?: string | null,
