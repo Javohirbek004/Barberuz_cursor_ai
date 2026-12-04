@@ -12,14 +12,15 @@ export function webhookSecretToken(): string {
 }
 
 /**
- * The address people open in the browser. A custom name like zumio.uz wins over Railway's own link.
+ * The address people open in the browser. A saved site address wins over Railway's own link,
+ * including the test preview. Replit leftovers stay ignored.
  */
 export function publicAppUrl(): string {
   if (process.env.NODE_ENV === "development" && process.env.REPLIT_DEV_DOMAIN) {
     return `https://${process.env.REPLIT_DEV_DOMAIN}`;
   }
   const appUrl = process.env.APP_URL?.trim().replace(/\/$/, "");
-  if (appUrl && !/replit\./i.test(appUrl) && !/vercel\.app$/i.test(appUrl)) return appUrl;
+  if (appUrl && !/replit\./i.test(appUrl)) return appUrl;
   const railwayHost = process.env.RAILWAY_PUBLIC_DOMAIN?.trim();
   if (railwayHost) return `https://${railwayHost}`;
   const firstDomain = process.env.REPLIT_DOMAINS?.split(",")[0]?.trim();
