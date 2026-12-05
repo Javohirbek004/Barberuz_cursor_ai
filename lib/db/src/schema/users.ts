@@ -57,7 +57,7 @@ export const usersTable = pgTable(
     sessionEpoch: integer("session_epoch").notNull().default(0),
     /** Whether this barber asked for a PIN or fingerprint on this account. */
     quickLogin: boolean("quick_login").notNull().default(false),
-    /** Messages sent to this barber after signup. The lasting app button starts at 3. */
+    /** Messages sent to this barber after the phone confirmation. The lasting app button starts at 1. */
     botNoticeCount: integer("bot_notice_count").notNull().default(0),
     /** The lasting bottom app button has already been shown in this chat. */
     botEntryButton: boolean("bot_entry_button").notNull().default(false),

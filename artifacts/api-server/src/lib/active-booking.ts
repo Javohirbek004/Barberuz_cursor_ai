@@ -13,6 +13,7 @@ import { phoneKey } from "./phone";
 import { slotOutsideWorkingHours } from "./schedule-guard";
 import { getTelegramBotToken } from "./telegram-token";
 import { bindBarberTelegramChat } from "./barber-telegram";
+import { barberEntryMarkup } from "./barber-entry-keyboard";
 
 const OPEN = ["pending", "confirmed"] as const;
 
@@ -289,7 +290,7 @@ function esc(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
-async function sendTelegram(chatId: string, text: string): Promise<void> {
+async function sendTelegram(chatId: string, text: string, extra: Record<string, unknown> = {}): Promise<void> {
   const token = getTelegramBotToken();
   if (!token || !chatId) return;
   const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
@@ -300,6 +301,7 @@ async function sendTelegram(chatId: string, text: string): Promise<void> {
       text,
       parse_mode: "HTML",
       disable_web_page_preview: true,
+      ...extra,
     }),
   });
   if (!res.ok) {
@@ -336,6 +338,11 @@ async function notifyMove(
     name: row.masterName,
   });
   if (barberChat) {
+    let extra: Record<string, unknown> = {};
+    try {
+      const markup = await barberEntryMarkup(barberChat);
+      if (markup) extra = { reply_markup: markup };
+    } catch { /* the move note must still go out */ }
     await sendTelegram(barberChat, [
       "🔄 <b>Mijoz bron vaqtini o‘zgartirdi</b>",
       "",
@@ -343,6 +350,6 @@ async function notifyMove(
       `✂️ Xizmat: ${esc(service)}`,
       `📅 Eski vaqt: ${esc(oldWhen)}`,
       `📅 Yangi vaqt: ${esc(newWhen)}`,
-    ].join("\n"));
+    ].join("\n"), extra);
   }
 }

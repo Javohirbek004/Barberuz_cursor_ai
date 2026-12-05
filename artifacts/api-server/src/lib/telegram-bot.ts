@@ -31,7 +31,7 @@ import { findClientByPhone } from "./client-lookup";
 import { BotPhoneTakenError, findBarberBySharedContact, planSharedBarberPhone } from "./barber-contact-phone";
 import { normalizePhone, phoneKey } from "./phone";
 import { generateToken, makePasswordHash, signAppEntry } from "./auth";
-import { barberEntryMarkup } from "./barber-entry-keyboard";
+import { barberEntryMarkup, barberEntryState, type BarberEntryKeyboard } from "./barber-entry-keyboard";
 import { bindBarberTelegramChat } from "./barber-telegram";
 import { bumpSessionEpoch } from "./session-epoch";
 import { consumeRateLimit } from "./rate-limit";
@@ -568,12 +568,6 @@ async function sendBotConnectAsk(chatId: number, name: string | null | undefined
 
 async function sendBotConnectDone(chatId: number, userId: string) {
   const text = "Telegram bot muvaffaqiyatli ulandi. \u2705\n\nEndi yangi bronlar, bekor qilingan navbatlar va eslatmalar sizga darhol shu yerdan yuboriladi.";
-  const hidden = await callTelegram("sendMessage", {
-    chat_id: chatId,
-    text: "\u2060",
-    disable_notification: true,
-    reply_markup: { remove_keyboard: true },
-  }) as { result?: { message_id?: number } } | null;
   const backUrl = `${getAppUrl()}/dashboard?entry=${encodeURIComponent(signAppEntry(userId))}&bot=ulandi`;
   await callTelegram("sendMessage", {
     chat_id: chatId,
@@ -582,8 +576,6 @@ async function sendBotConnectDone(chatId: number, userId: string) {
       inline_keyboard: [[{ text: "Ilovaga qaytish", web_app: { url: backUrl } }]],
     },
   });
-  const hiddenId = hidden?.result?.message_id;
-  if (hiddenId) await callTelegram("deleteMessage", { chat_id: chatId, message_id: hiddenId });
 }
 
 function tashkentNowStamp(): { date: string; time: string } {
@@ -770,6 +762,8 @@ async function finishBotConnect(
     telegramId: tgUserId || String(chatId),
     telegramUsername: tgUsername,
     ...phoneFields(phones),
+    botNoticeCount: 0,
+    botEntryButton: false,
     updatedAt: new Date(),
   }).where(eq(usersTable.id, userId));
   pendingBotConnect.delete(chatId);
@@ -832,6 +826,49 @@ async function sendVerificationSuccess(chatId: number, userId: string, extraDele
     await new Promise((resolve) => setTimeout(resolve, 120));
     await callTelegram("deleteMessage", { chat_id: chatId, message_id: greetingId });
   }
+}
+
+function pauseForKeyboard(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 500));
+}
+
+async function sendNoticeWithEntry(options: {
+  chatId: string;
+  text: string;
+  entry: BarberEntryKeyboard | null;
+  inline: Record<string, unknown> | null;
+}): Promise<{ ok?: boolean; result?: { message_id?: number } } | null> {
+  const body = {
+    chat_id: Number(options.chatId),
+    text: options.text,
+    parse_mode: "HTML" as const,
+  };
+  if (options.entry) {
+    const sent = await callTelegram("sendMessage", {
+      ...body,
+      reply_markup: options.entry,
+    }) as { ok?: boolean; result?: { message_id?: number } } | null;
+    if (sent?.ok) {
+      const messageId = sent.result?.message_id;
+      if (options.inline && messageId) {
+        await pauseForKeyboard();
+        await callTelegram("editMessageText", {
+          ...body,
+          message_id: messageId,
+          reply_markup: options.inline,
+        });
+      }
+      return sent;
+    }
+  }
+  if (options.inline) {
+    const sent = await callTelegram("sendMessage", {
+      ...body,
+      reply_markup: options.inline,
+    }) as { ok?: boolean; result?: { message_id?: number } } | null;
+    if (sent?.ok) return sent;
+  }
+  return await callTelegram("sendMessage", body) as { ok?: boolean; result?: { message_id?: number } } | null;
 }
 
 async function sendAppEntryLink(chatId: number, from: Record<string, unknown> | undefined) {
@@ -2501,9 +2538,12 @@ export async function notifyBarberSelfCancel(barberId: string): Promise<void> {
     .limit(1);
   const selfChat = barber ? await bindBarberTelegramChat(barber) : null;
   if (!selfChat) return;
+  let entryMarkup = null;
+  try { entryMarkup = await barberEntryMarkup(selfChat); } catch { /* the note must still go out */ }
   await callTelegram("sendMessage", {
     chat_id: Number(selfChat),
     text: BARBER_SELF_CANCEL_TEXT,
+    ...(entryMarkup ? { reply_markup: entryMarkup } : {}),
   });
 }
 
@@ -2587,7 +2627,8 @@ export async function sendBarberBookingNotification(
         `━━━━━━━━━━━━━━━━━━\n` +
         `🌐 <i>Ushbu bron mijoz tomonidan sahifa orqali band qilindi va kalendaringizga qo'shildi.</i>`;
 
-    try { await barberEntryMarkup(chat); } catch { /* the alert must still go out */ }
+    let entryState = null;
+    try { entryState = await barberEntryState(chat); } catch { /* the alert must still go out */ }
     const cancelButton = session?.bookingId
       ? barberCancelKeyboard(session.bookingId, ru)
       : {
@@ -2595,19 +2636,12 @@ export async function sendBarberBookingNotification(
             { text: ru ? "❌ Отменить запись" : "❌ Bronni bekor qilish", callback_data: `cancel_booking_${sessionId}` },
           ]],
         };
-    let sent = await callTelegram("sendMessage", {
-      chat_id: Number(chat),
+    const sent = await sendNoticeWithEntry({
+      chatId: chat,
       text,
-      parse_mode: "HTML",
-      reply_markup: cancelButton,
-    }) as { ok?: boolean } | null;
-    if (!sent?.ok) {
-      sent = await callTelegram("sendMessage", {
-        chat_id: Number(chat),
-        text,
-        parse_mode: "HTML",
-      }) as { ok?: boolean } | null;
-    }
+      entry: entryState?.justShown ? entryState.keyboard : null,
+      inline: cancelButton,
+    });
     if (!sent?.ok) return;
     await rememberBarberNotice(session?.bookingId, sent);
 
@@ -2669,19 +2703,14 @@ export async function sendDirectBookingNotification(params: {
       `\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n` +
       `Ushbu bron sartarosh tomonidan ilova orqali qo\u2018shildi.`;
 
-    try { await barberEntryMarkup(chat); } catch { /* the alert must still go out */ }
-    const payload = {
-      chat_id: Number(chat),
+    let entryState = null;
+    try { entryState = await barberEntryState(chat); } catch { /* the alert must still go out */ }
+    const sent = await sendNoticeWithEntry({
+      chatId: chat,
       text,
-      parse_mode: "HTML",
-    };
-    let sent = await callTelegram("sendMessage", {
-      ...payload,
-      reply_markup: barberCancelKeyboard(params.bookingId),
-    }) as { ok?: boolean } | null;
-    if (!sent?.ok) {
-      sent = await callTelegram("sendMessage", payload) as { ok?: boolean } | null;
-    }
+      entry: entryState?.justShown ? entryState.keyboard : null,
+      inline: barberCancelKeyboard(params.bookingId),
+    });
     if (!sent?.ok) return;
     await rememberBarberNotice(params.bookingId, sent);
 
