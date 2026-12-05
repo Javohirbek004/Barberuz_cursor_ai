@@ -92,8 +92,6 @@ function publicSiteUrl(): string {
 const pendingVerifications = new Map<number, string>();
 /** Chat that opened the app's Ulash link and still needs to share its number. */
 const pendingBotConnect = new Map<number, string>();
-/** The "Raqamni yuborish" prompt for that chat. Deleting it removes the button. */
-const botConnectPromptIds = new Map<number, number[]>();
 
 /** Barber member invite: chatId → userId (waiting for contact share) */
 const pendingBarberVerifications = new Map<number, { userId: string; name: string; shopName: string }>();
@@ -557,23 +555,8 @@ function botConnectText(name: string | null | undefined): string {
   );
 }
 
-function rememberBotConnectPrompt(chatId: number, messageId: number | undefined) {
-  if (typeof messageId !== "number") return;
-  const ids = botConnectPromptIds.get(chatId) ?? [];
-  ids.push(messageId);
-  botConnectPromptIds.set(chatId, ids);
-}
-
-async function clearBotConnectPrompts(chatId: number) {
-  const ids = botConnectPromptIds.get(chatId) ?? [];
-  botConnectPromptIds.delete(chatId);
-  for (const messageId of ids) {
-    await callTelegram("deleteMessage", { chat_id: chatId, message_id: messageId });
-  }
-}
-
 async function sendBotConnectAsk(chatId: number, name: string | null | undefined) {
-  const sent = await callTelegram("sendMessage", {
+  await callTelegram("sendMessage", {
     chat_id: chatId,
     text: botConnectText(name),
     reply_markup: {
@@ -581,14 +564,12 @@ async function sendBotConnectAsk(chatId: number, name: string | null | undefined
       resize_keyboard: true,
       one_time_keyboard: true,
     },
-  }) as { result?: { message_id?: number } } | null;
-  rememberBotConnectPrompt(chatId, sent?.result?.message_id);
+  });
 }
 
 async function sendBotConnectDone(chatId: number, userId: string) {
   const text = "Telegram bot muvaffaqiyatli ulandi. \u2705\n\nEndi yangi bronlar, bekor qilingan navbatlar va eslatmalar sizga darhol shu yerdan yuboriladi.";
   const backUrl = `${getAppUrl()}/dashboard?entry=${encodeURIComponent(signAppEntry(userId))}&bot=ulandi`;
-  await clearBotConnectPrompts(chatId);
   await callTelegram("sendMessage", {
     chat_id: chatId,
     text,
