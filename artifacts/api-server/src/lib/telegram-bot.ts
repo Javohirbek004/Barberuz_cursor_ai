@@ -836,12 +836,16 @@ async function sendVerificationSuccess(chatId: number, userId: string, extraDele
 }
 
 async function pinBarberEntryKeyboard(chatId: string, keyboard: BarberEntryKeyboard) {
-  await callTelegram("sendMessage", {
+  const sent = await callTelegram("sendMessage", {
     chat_id: Number(chatId),
     text: "\u2060",
     disable_notification: true,
     reply_markup: keyboard,
-  }).catch(() => {});
+  }) as { result?: { message_id?: number } } | null;
+  const messageId = sent?.result?.message_id;
+  if (!messageId) return;
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  await callTelegram("deleteMessage", { chat_id: Number(chatId), message_id: messageId });
 }
 
 async function sendAppEntryLink(chatId: number, from: Record<string, unknown> | undefined) {
