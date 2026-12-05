@@ -569,22 +569,38 @@ async function sendBotConnectAsk(chatId: number, name: string | null | undefined
 
 async function sendBotConnectDone(chatId: number, userId: string) {
   const text = "Telegram bot muvaffaqiyatli ulandi. \u2705\n\nEndi yangi bronlar, bekor qilingan navbatlar va eslatmalar sizga darhol shu yerdan yuboriladi.";
-  const hidden = await callTelegram("sendMessage", {
-    chat_id: chatId,
-    text: "\u2060",
-    disable_notification: true,
-    reply_markup: { remove_keyboard: true },
-  }) as { result?: { message_id?: number } } | null;
   const backUrl = `${getAppUrl()}/dashboard?entry=${encodeURIComponent(signAppEntry(userId))}&bot=ulandi`;
-  await callTelegram("sendMessage", {
+  const backButton = {
+    inline_keyboard: [[{ text: "Ilovaga qaytish", web_app: { url: backUrl } }]],
+  };
+  const sent = await callTelegram("sendMessage", {
     chat_id: chatId,
     text,
-    reply_markup: {
-      inline_keyboard: [[{ text: "Ilovaga qaytish", web_app: { url: backUrl } }]],
-    },
-  });
-  const hiddenId = hidden?.result?.message_id;
-  if (hiddenId) await callTelegram("deleteMessage", { chat_id: chatId, message_id: hiddenId });
+    reply_markup: { remove_keyboard: true },
+  }) as { ok?: boolean; result?: { message_id?: number } } | null;
+  const messageId = sent?.ok ? sent.result?.message_id : undefined;
+  if (!messageId) {
+    await callTelegram("sendMessage", {
+      chat_id: chatId,
+      text,
+      reply_markup: backButton,
+    });
+    return;
+  }
+  await pauseForKeyboard();
+  const edited = await callTelegram("editMessageText", {
+    chat_id: chatId,
+    message_id: messageId,
+    text,
+    reply_markup: backButton,
+  }) as { ok?: boolean } | null;
+  if (!edited?.ok) {
+    await callTelegram("sendMessage", {
+      chat_id: chatId,
+      text,
+      reply_markup: backButton,
+    });
+  }
 }
 
 function tashkentNowStamp(): { date: string; time: string } {
@@ -771,6 +787,8 @@ async function finishBotConnect(
     telegramId: tgUserId || String(chatId),
     telegramUsername: tgUsername,
     ...phoneFields(phones),
+    botNoticeCount: 0,
+    botEntryButton: false,
     updatedAt: new Date(),
   }).where(eq(usersTable.id, userId));
   pendingBotConnect.delete(chatId);
@@ -835,17 +853,47 @@ async function sendVerificationSuccess(chatId: number, userId: string, extraDele
   }
 }
 
-async function pinBarberEntryKeyboard(chatId: string, keyboard: BarberEntryKeyboard) {
-  const sent = await callTelegram("sendMessage", {
-    chat_id: Number(chatId),
-    text: "\u2060",
-    disable_notification: true,
-    reply_markup: keyboard,
-  }) as { result?: { message_id?: number } } | null;
-  const messageId = sent?.result?.message_id;
-  if (!messageId) return;
-  await new Promise((resolve) => setTimeout(resolve, 300));
-  await callTelegram("deleteMessage", { chat_id: Number(chatId), message_id: messageId });
+function pauseForKeyboard(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 500));
+}
+
+async function sendNoticeWithEntry(options: {
+  chatId: string;
+  text: string;
+  entry: BarberEntryKeyboard | null;
+  inline: Record<string, unknown> | null;
+}): Promise<{ ok?: boolean; result?: { message_id?: number } } | null> {
+  const body = {
+    chat_id: Number(options.chatId),
+    text: options.text,
+    parse_mode: "HTML" as const,
+  };
+  if (options.entry) {
+    const sent = await callTelegram("sendMessage", {
+      ...body,
+      reply_markup: options.entry,
+    }) as { ok?: boolean; result?: { message_id?: number } } | null;
+    if (sent?.ok) {
+      const messageId = sent.result?.message_id;
+      if (options.inline && messageId) {
+        await pauseForKeyboard();
+        await callTelegram("editMessageText", {
+          ...body,
+          message_id: messageId,
+          reply_markup: options.inline,
+        });
+      }
+      return sent;
+    }
+  }
+  if (options.inline) {
+    const sent = await callTelegram("sendMessage", {
+      ...body,
+      reply_markup: options.inline,
+    }) as { ok?: boolean; result?: { message_id?: number } } | null;
+    if (sent?.ok) return sent;
+  }
+  return await callTelegram("sendMessage", body) as { ok?: boolean; result?: { message_id?: number } } | null;
 }
 
 async function sendAppEntryLink(chatId: number, from: Record<string, unknown> | undefined) {
@@ -2614,23 +2662,13 @@ export async function sendBarberBookingNotification(
             { text: ru ? "❌ Отменить запись" : "❌ Bronni bekor qilish", callback_data: `cancel_booking_${sessionId}` },
           ]],
         };
-    let sent = await callTelegram("sendMessage", {
-      chat_id: Number(chat),
+    const sent = await sendNoticeWithEntry({
+      chatId: chat,
       text,
-      parse_mode: "HTML",
-      reply_markup: cancelButton,
-    }) as { ok?: boolean } | null;
-    if (!sent?.ok) {
-      sent = await callTelegram("sendMessage", {
-        chat_id: Number(chat),
-        text,
-        parse_mode: "HTML",
-      }) as { ok?: boolean } | null;
-    }
+      entry: entryState?.justShown ? entryState.keyboard : null,
+      inline: cancelButton,
+    });
     if (!sent?.ok) return;
-    if (entryState?.justShown && entryState.keyboard) {
-      await pinBarberEntryKeyboard(chat, entryState.keyboard);
-    }
     await rememberBarberNotice(session?.bookingId, sent);
 
     await db
@@ -2693,22 +2731,13 @@ export async function sendDirectBookingNotification(params: {
 
     let entryState = null;
     try { entryState = await barberEntryState(chat); } catch { /* the alert must still go out */ }
-    const payload = {
-      chat_id: Number(chat),
+    const sent = await sendNoticeWithEntry({
+      chatId: chat,
       text,
-      parse_mode: "HTML",
-    };
-    let sent = await callTelegram("sendMessage", {
-      ...payload,
-      reply_markup: barberCancelKeyboard(params.bookingId),
-    }) as { ok?: boolean } | null;
-    if (!sent?.ok) {
-      sent = await callTelegram("sendMessage", payload) as { ok?: boolean } | null;
-    }
+      entry: entryState?.justShown ? entryState.keyboard : null,
+      inline: barberCancelKeyboard(params.bookingId),
+    });
     if (!sent?.ok) return;
-    if (entryState?.justShown && entryState.keyboard) {
-      await pinBarberEntryKeyboard(chat, entryState.keyboard);
-    }
     await rememberBarberNotice(params.bookingId, sent);
 
     log("direct_booking_notified", { barberId: params.barberId, telegramUserId: chat });
