@@ -105,32 +105,32 @@ function countdownUntil(diffMins: number, lang: string): string {
 }
 
 function calcNextBookingInfo(
-  upcomingBookings: Booking[],
+  openToday: Booking[],
   now: Date,
-  shift: { enabled: boolean; startMins: number; endMins: number },
-  hadCompletedToday: boolean,
+  shift: { enabled: boolean; startMins: number },
   lang: string,
 ): { main: string; sub: string; nextId: string | null } {
-  const clock = tashkentClock(now);
-  const nowMins = clock.mins;
-  const today = clock.date;
-  for (const b of upcomingBookings) {
-    if (bookingDay(b.date) !== today) continue;
-    const start = toMins(b.startTime);
-    if (start <= nowMins) continue;
+  const nowMins = tashkentClock(now).mins;
+  const ahead = openToday.find((b) => toMins(b.startTime) > nowMins);
+  if (ahead) {
     return {
-      main: countdownUntil(start - nowMins, lang),
-      sub: b.startTime.slice(0, 5),
-      nextId: b.id,
+      main: countdownUntil(toMins(ahead.startTime) - nowMins, lang),
+      sub: ahead.startTime.slice(0, 5),
+      nextId: ahead.id,
     };
   }
-  if (!shift.enabled) return { main: pick(lang, "Bugun bronlar yo'q", "Сегодня записей нет"), sub: "", nextId: null };
-  const beforeOpen = shift.enabled && nowMins < shift.startMins;
-  if (beforeOpen && hadCompletedToday) return { main: pick(lang, "Kutilayotgan bron yo'q", "Ожидаемых записей нет"), sub: "", nextId: null };
-  if (beforeOpen) return { main: pick(lang, "Ish vaqti hali boshlanmadi", "Рабочее время ещё не началось"), sub: "", nextId: null };
-  const duringHours = shift.enabled && nowMins < shift.endMins;
-  if (duringHours && !hadCompletedToday) return { main: pick(lang, "Hali bron yo'q", "Записей пока нет"), sub: "", nextId: null };
-  return { main: pick(lang, "Bugun boshqa bron yo'q", "Сегодня других записей нет"), sub: "", nextId: null };
+  const started = [...openToday].reverse().find((b) => toMins(b.startTime) <= nowMins);
+  if (started) {
+    return {
+      main: pick(lang, "Davom etayapti", "Идёт запись"),
+      sub: started.startTime.slice(0, 5),
+      nextId: started.id,
+    };
+  }
+  if (shift.enabled && nowMins < shift.startMins) {
+    return { main: pick(lang, "Ish vaqti hali boshlanmadi", "Рабочее время ещё не началось"), sub: "", nextId: null };
+  }
+  return { main: pick(lang, "Hali bron yo'q", "Записей пока нет"), sub: "", nextId: null };
 }
 
 function serviceNames(raw: string | null | undefined): string[] {
@@ -594,17 +594,15 @@ function IndividualDashboard() {
 
   const durationLabel = calcTotalDuration(todayUpcoming, lang);
 
-  const hadCompletedToday = bookings.some((b) => reportStatus(b.status) === "completed");
   const emptyCopy = dashboardEmptyCopy(tashkentClock(now).mins, {
     enabled: todayHours.enabled,
     startMins: workStart,
     endMins: workEnd,
   }, lang);
-  const { main: nextMain, sub: nextSub, nextId } = calcNextBookingInfo(upcomingBookings, now, {
+  const { main: nextMain, sub: nextSub, nextId } = calcNextBookingInfo(openBookings, now, {
     enabled: todayHours.enabled,
     startMins: workStart,
-    endMins: workEnd,
-  }, hadCompletedToday, lang);
+  }, lang);
 
   async function shareBookingLink() {
     const slug = profile?.username?.trim();
