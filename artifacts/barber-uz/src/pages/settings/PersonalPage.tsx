@@ -35,6 +35,8 @@ import {
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { ONBOARDING_READY_KEY } from "@/lib/onboarding";
+import { advancePageTour } from "@/lib/page-tour";
+import { usePageTour } from "@/components/PageTour";
 import { Layout } from "@/components/Layout";
 import { FormSkeleton } from "@/components/PageSkeletons";
 import { useLocation } from "wouter";
@@ -2268,6 +2270,7 @@ export default function PersonalPage() {
   const isTeam = user?.mode === "team";
 
   const [tab, setTab] = useState<Tab>("asosiy");
+  const tourStep = usePageTour();
   const [preview, setPreview] = useState(false);
   const [profile, setProfile] = useState<ProfileData>(EMPTY_PROFILE);
   const [services, setServices] = useState<ServiceItem[]>([]);
@@ -2282,6 +2285,10 @@ export default function PersonalPage() {
   const [userSlug, setUserSlug] = useState(user?.username || "");
 
   useEffect(() => { setUserSlug(user?.username || ""); }, [user?.username]);
+
+  useEffect(() => {
+    if (tourStep === "link") setTab("qr");
+  }, [tourStep]);
 
   useEffect(() => {
     if (sessionStorage.getItem(ONBOARDING_READY_KEY) !== "1") return;
@@ -2467,19 +2474,23 @@ export default function PersonalPage() {
         </>
       ) : (
         <>
-          {/* Gallery strip — ALWAYS visible above tabs in edit mode */}
-          {!loadingProfile && (
-            <GalleryStripEdit images={profile.galleryImages} onChange={imgs => setProfile(p => ({ ...p, galleryImages: imgs }))} />
+          {/* During the page tour the tab must appear in its finished place, not jump down after the profile loads. */}
+          {(!loadingProfile || tourStep === "qr" || tourStep === "link") && (
+            <>
+              <GalleryStripEdit images={profile.galleryImages} onChange={imgs => setProfile(p => ({ ...p, galleryImages: imgs }))} />
+              <CompletionBar profile={profile} />
+            </>
           )}
-
-          {/* Completion bar — ALWAYS visible above tabs in edit mode */}
-          {!loadingProfile && <CompletionBar profile={profile} />}
 
           {/* Sticky tab bar */}
           <div className="sticky top-0 z-30 -mx-4 px-4 pt-2 pb-3 mb-4 bg-background/95 backdrop-blur-md">
             <PageTabs
               value={tab}
-              onChange={setTab}
+              tourKey="qr"
+              onChange={(key) => {
+                setTab(key);
+                if (key === "qr") advancePageTour("qr");
+              }}
               items={TABS.map((t) => ({ key: t.id, label: t.label }))}
             />
             <AnimatePresence>

@@ -186,6 +186,22 @@ body.sheet-open #bottom-nav-root {
   70% { box-shadow: 0 0 0 12px rgba(245, 184, 46, 0); }
 }
 
+@keyframes tour-gold-pulse {
+  0%, 100% { box-shadow: 0 0 0 2px #F0B428, 0 0 6px rgba(240, 180, 40, 0.28); }
+  50% { box-shadow: 0 0 0 2px #F0B428, 0 0 18px rgba(240, 180, 40, 0.92); }
+}
+
+.tour-gold-pulse {
+  animation: tour-gold-pulse 1.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tour-gold-pulse {
+    animation: none;
+    box-shadow: 0 0 0 2px #F0B428, 0 0 16px rgba(240, 180, 40, 0.85);
+  }
+}
+
 .plus-glow {
   animation: plus-glow 1.8s ease-out infinite;
 }

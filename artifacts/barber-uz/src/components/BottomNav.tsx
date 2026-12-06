@@ -6,6 +6,7 @@ import { BookingFlowDialog } from "./BookingFlowDialog";
 import { motion } from "framer-motion";
 import { useAuth } from "@/hooks/useAuth";
 import { ONBOARDING_HINT_KEY } from "@/lib/onboarding";
+import { advancePageTour } from "@/lib/page-tour";
 import { pick } from "@/i18n/pick";
 
 export function BottomNav() {
@@ -50,7 +51,12 @@ export function BottomNav() {
       : location === href;
 
     return (
-      <Link href={href} className="flex-1 flex flex-col items-center justify-center gap-0.5 py-1">
+      <Link
+        href={href}
+        data-tour={href === "/settings" ? "settings" : undefined}
+        onClick={() => { if (href === "/settings") advancePageTour("settings"); }}
+        className="flex-1 flex flex-col items-center justify-center gap-0.5 py-1"
+      >
         <motion.div whileTap={{ scale: 0.85 }}>
           <Icon
             className={`w-[22px] h-[22px] transition-colors ${
@@ -84,8 +90,8 @@ export function BottomNav() {
             <div className="flex-1 flex flex-col items-center justify-start pt-0">
               <div className="relative" style={{ top: -22 }}>
                 {showHint && (
-                  <div className="absolute bottom-[68px] left-1/2 w-52 -translate-x-1/2 rounded-xl border border-white/10 bg-zinc-900 px-3 py-2 text-center text-[13px] leading-snug text-foreground shadow-lg">
-                    {pick(lang, "Birinchi mijozingizni shu yerdan qo‘shing", "Добавьте первого клиента здесь")}
+                  <div className="absolute bottom-[68px] left-1/2 w-[14.5rem] -translate-x-1/2 rounded-xl border border-white/10 bg-zinc-900 px-3 py-2 text-center text-[13px] leading-snug text-foreground shadow-lg">
+                    {pick(lang, "Birinchi mijozingizni qo‘shish uchun bosing", "Нажмите, чтобы добавить первого клиента")}
                     <span className="absolute left-1/2 -bottom-1.5 h-2.5 w-2.5 -translate-x-1/2 rotate-45 border-b border-r border-white/10 bg-zinc-900" />
                   </div>
                 )}

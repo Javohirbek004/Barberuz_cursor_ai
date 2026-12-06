@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, type ReactNode } from "react";
+import { useState, useRef, useEffect, useLayoutEffect, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "@/i18n/LanguageContext";
@@ -17,7 +17,7 @@ import { BookingStatusBadge, BotUnlinkedBang, bookingLook, showsBotGap } from "@
 import { Layout } from "@/components/Layout";
 import { BookingRowsSkeleton, DashboardSkeleton } from "@/components/PageSkeletons";
 import { openBarberBot } from "@/lib/bot-link";
-import { ONBOARDING_GREET_KEY, ONBOARDING_PENDING_KEY } from "@/lib/onboarding";
+import { isGreetShowing, noteGreetEnd, noteGreetStart, ONBOARDING_GREET_KEY, ONBOARDING_PENDING_KEY } from "@/lib/onboarding";
 import { NoShowConfirmModal } from "@/components/NoShowConfirmModal";
 import { Card } from "@/components/ui/card";
 import {
@@ -1093,15 +1093,23 @@ function WelcomeNote() {
   const { lang } = useTranslation();
   const [phase, setPhase] = useState<"in" | "out" | "off">("off");
 
+  useLayoutEffect(() => {
+    if (localStorage.getItem(ONBOARDING_GREET_KEY) === "1") noteGreetStart();
+  }, []);
+
   useEffect(() => {
-    if (localStorage.getItem(ONBOARDING_GREET_KEY) !== "1") return;
+    if (!isGreetShowing() && localStorage.getItem(ONBOARDING_GREET_KEY) !== "1") return;
     localStorage.removeItem(ONBOARDING_GREET_KEY);
     setPhase("in");
     const fade = window.setTimeout(() => setPhase("out"), 3000);
-    const gone = window.setTimeout(() => setPhase("off"), 3400);
+    const gone = window.setTimeout(() => {
+      setPhase("off");
+      noteGreetEnd();
+    }, 3400);
     return () => {
       window.clearTimeout(fade);
       window.clearTimeout(gone);
+      noteGreetEnd();
     };
   }, []);
 

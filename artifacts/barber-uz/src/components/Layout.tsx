@@ -1,6 +1,7 @@
 import { ReactNode, useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { BottomNav } from "./BottomNav";
+import { PageTour } from "./PageTour";
 import { useLocation } from "wouter";
 import { touchThisDevice } from "@/lib/device";
 import { accountStartPath, pathAfterAuth } from "@/lib/onboarding";
@@ -114,6 +115,7 @@ export function Layout({ children, hideBottomNav }: { children: ReactNode; hideB
         {children}
       </main>
       {showBottomNav && <BottomNav />}
+      <PageTour />
     </div>
   );
 }

@@ -148,7 +148,7 @@ export function PageLinkPanel({
 
   return (
     <div className="space-y-5 pb-10">
-      <div className="bg-card border border-white/6 rounded-2xl p-4">
+      <div className="bg-card border border-white/6 rounded-2xl p-4" data-tour="link">
         <div className="flex items-center justify-between mb-3">
           <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">{pick(lang, "Sahifa manzili", "Адрес страницы")}</p>
           {!locked && (

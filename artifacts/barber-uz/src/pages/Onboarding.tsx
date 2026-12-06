@@ -14,6 +14,7 @@ import {
   type WeekSchedule,
 } from "@/lib/schedule";
 import { ONBOARDING_COMPLETED_KEY, ONBOARDING_GREET_KEY, ONBOARDING_HINT_KEY, ONBOARDING_PENDING_KEY, ONBOARDING_INTRO_KEY, accountStartPath, pathForAccount } from "@/lib/onboarding";
+import { accountMode, armPageTour } from "@/lib/page-tour";
 
 function WaitTicks() {
   return (
@@ -647,7 +648,9 @@ export default function Onboarding() {
         }
         localStorage.setItem(ONBOARDING_COMPLETED_KEY, "true");
         localStorage.setItem(ONBOARDING_GREET_KEY, "1");
-        localStorage.setItem(ONBOARDING_HINT_KEY, "1");
+        const mode = accountMode();
+        if (mode === "team" || mode === "barber_member") localStorage.setItem(ONBOARDING_HINT_KEY, "1");
+        else armPageTour();
         localStorage.removeItem(ONBOARDING_PENDING_KEY);
         sessionStorage.removeItem(DRAFT_KEY);
         finished = true;
