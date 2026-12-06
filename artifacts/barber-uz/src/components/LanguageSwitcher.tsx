@@ -7,8 +7,12 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 
+/** Russian stays in the app. This only hides the choice until it is ready to show. */
+export const languageChoiceHidden = true;
+
 export function LanguageSwitcher() {
   const { lang, setLang } = useTranslation();
+  if (languageChoiceHidden) return null;
 
   return (
     <DropdownMenu>

@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { Layout } from "@/components/Layout";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
+import { languageChoiceHidden } from "@/components/LanguageSwitcher";
 import { ChevronLeft, Check } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useTranslation } from "@/i18n/LanguageContext";
@@ -15,17 +16,25 @@ const LANGS: { code: Language; emoji: string; label: string }[] = [
 
 export default function LanguageSettings() {
   useAuth();
+  const [, navigate] = useLocation();
   const { lang, setLang } = useTranslation();
+
   const title = pick(lang, "Til", "Язык");
   const savedLabel = pick(lang, "Saqlandi", "Сохранено");
   const [saved, setSaved] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
+    if (languageChoiceHidden) navigate("/settings/general", { replace: true });
+  }, [navigate]);
+
+  useEffect(() => {
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current);
     };
   }, []);
+
+  if (languageChoiceHidden) return null;
 
   const handleSelect = (code: Language) => {
     setLang(code);

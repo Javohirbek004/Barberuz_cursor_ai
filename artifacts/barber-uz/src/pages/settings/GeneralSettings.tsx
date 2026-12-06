@@ -7,6 +7,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useTranslation } from "@/i18n/LanguageContext";
 import { pick } from "@/i18n/pick";
 import type { Language } from "@/i18n/translations";
+import { languageChoiceHidden } from "@/components/LanguageSwitcher";
 
 function LinkRow({
   href, emoji, label, sub, index,
@@ -65,7 +66,9 @@ export default function GeneralSettings() {
       <div className="space-y-2">
         <LinkRow index={0} href="/settings/notifications" emoji="🔔" label={pick(lang, "Bildirishnomalar", "Уведомления")} sub={pick(lang, "Xabarnoma sozlamalari", "Настройки сообщений")} />
         <LinkRow index={1} href="/settings/security"      emoji="🔐" label={pick(lang, "Xavfsizlik", "Безопасность")}       sub={pick(lang, "Parol va himoya", "Пароль и защита")} />
-        <LinkRow index={2} href="/settings/language"      emoji="🌐" label={pick(lang, "Til", "Язык")}              sub={LANG_NAMES[lang]} />
+        {!languageChoiceHidden && (
+          <LinkRow index={2} href="/settings/language" emoji="🌐" label={pick(lang, "Til", "Язык")} sub={LANG_NAMES[lang]} />
+        )}
       </div>
 
       <div className="mt-10 pt-6 border-t border-white/8">
