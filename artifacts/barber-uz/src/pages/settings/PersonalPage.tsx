@@ -2474,13 +2474,13 @@ export default function PersonalPage() {
         </>
       ) : (
         <>
-          {/* Gallery strip — ALWAYS visible above tabs in edit mode */}
-          {!loadingProfile && (
-            <GalleryStripEdit images={profile.galleryImages} onChange={imgs => setProfile(p => ({ ...p, galleryImages: imgs }))} />
+          {/* During the page tour the tab must appear in its finished place, not jump down after the profile loads. */}
+          {(!loadingProfile || tourStep === "qr" || tourStep === "link") && (
+            <>
+              <GalleryStripEdit images={profile.galleryImages} onChange={imgs => setProfile(p => ({ ...p, galleryImages: imgs }))} />
+              <CompletionBar profile={profile} />
+            </>
           )}
-
-          {/* Completion bar — ALWAYS visible above tabs in edit mode */}
-          {!loadingProfile && <CompletionBar profile={profile} />}
 
           {/* Sticky tab bar */}
           <div className="sticky top-0 z-30 -mx-4 px-4 pt-2 pb-3 mb-4 bg-background/95 backdrop-blur-md">

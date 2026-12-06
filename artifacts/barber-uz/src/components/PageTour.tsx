@@ -71,7 +71,7 @@ export function PageTour() {
       if (el) {
         const prev = document.body.style.overflow;
         document.body.style.overflow = "";
-        el.scrollIntoView({ block: "center", inline: "nearest" });
+        el.scrollIntoView({ block: step === "qr" ? "nearest" : "center", inline: "nearest" });
         document.body.style.overflow = prev || "hidden";
         window.clearInterval(id);
       } else if (++tries > 25) window.clearInterval(id);
@@ -132,7 +132,7 @@ export function PageTour() {
   const text = step === "settings"
     ? pick(lang, "Sahifangizni ko‘rish uchun bosing", "Нажмите, чтобы открыть свою страницу")
     : step === "mypage"
-      ? pick(lang, "Sahifangiz va linkni ko‘rish uchun bosing", "Нажмите, чтобы увидеть страницу и ссылку")
+      ? pick(lang, "Endi \"Mening sahifam\" bo‘limini oching", "Теперь откройте раздел «Моя страница»")
       : step === "qr"
         ? pick(lang, "Bu yerda mijozlarga beriladigan bron sahifangiz linki turadi", "Здесь ссылка страницы, куда клиенты записываются")
         : pick(lang, "Bu link orqali mijozlaringiz sahifangizni ko‘radi va bron qiladi", "По этой ссылке клиенты видят вашу страницу и записываются");

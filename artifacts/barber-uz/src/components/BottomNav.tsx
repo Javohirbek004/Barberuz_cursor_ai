@@ -91,7 +91,7 @@ export function BottomNav() {
               <div className="relative" style={{ top: -22 }}>
                 {showHint && (
                   <div className="absolute bottom-[68px] left-1/2 w-[14.5rem] -translate-x-1/2 rounded-xl border border-white/10 bg-zinc-900 px-3 py-2 text-center text-[13px] leading-snug text-foreground shadow-lg">
-                    {pick(lang, "Birinchi mijozingizni qo‘shing uchun bosing", "Нажмите, чтобы добавить первого клиента")}
+                    {pick(lang, "Birinchi mijozingizni qo‘shish uchun bosing", "Нажмите, чтобы добавить первого клиента")}
                     <span className="absolute left-1/2 -bottom-1.5 h-2.5 w-2.5 -translate-x-1/2 rotate-45 border-b border-r border-white/10 bg-zinc-900" />
                   </div>
                 )}
