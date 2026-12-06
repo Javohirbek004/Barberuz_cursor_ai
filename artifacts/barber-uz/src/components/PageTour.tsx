@@ -7,7 +7,6 @@ import { pick } from "@/i18n/pick";
 import {
   finishPageTour,
   readPageTour,
-  skipPageTour,
   writePageTour,
   type PageTourStep,
 } from "@/lib/page-tour";
@@ -139,11 +138,6 @@ export function PageTour() {
         : pick(lang, "Bu link orqali mijozlaringiz sahifangizni ko‘radi va bron qiladi", "По этой ссылке клиенты видят вашу страницу и записываются");
   const count = step === "settings" ? "1/3" : step === "mypage" ? "2/3" : "3/3";
 
-  function leave() {
-    skipPageTour();
-    if (location !== "/dashboard") navigate("/dashboard");
-  }
-
   function done() {
     finishPageTour();
     navigate("/dashboard");
@@ -158,13 +152,13 @@ export function PageTour() {
       <div className={shade} style={{ top, left: right, right: 0, height: bottom - top }} />
       <div className={shade} style={{ top: bottom, left: 0, right: 0, bottom: 0 }} />
       <div
-        className="pointer-events-none fixed z-[71] rounded-2xl"
+        className={`pointer-events-none fixed z-[71] rounded-2xl${step === "link" ? "" : " tour-gold-pulse"}`}
         style={{
           top: rect.top - 4,
           left: rect.left - 4,
           width: rect.width + 8,
           height: rect.height + 8,
-          boxShadow: "0 0 0 2px #F0B428, 0 0 16px rgba(240,180,40,0.85)",
+          boxShadow: step === "link" ? "0 0 0 2px #F0B428, 0 0 16px rgba(240,180,40,0.85)" : undefined,
         }}
       />
       <div
@@ -174,20 +168,13 @@ export function PageTour() {
       >
         <div className="mb-2 flex items-center justify-between gap-2">
           <span className="text-xs font-semibold text-zinc-400">{count}</span>
-          <button
-            type="button"
-            onClick={leave}
-            className="rounded-full border border-[#F0B428] bg-[#18181B] px-3 py-[7px] text-[13px] font-semibold leading-none text-white"
-          >
-            {pick(lang, "O‘tkazib yuborish", "Пропустить")}
-          </button>
         </div>
         <p className="text-[15px] font-medium leading-snug text-white">{text}</p>
         {step === "link" && (
           <button
             type="button"
             onClick={done}
-            className="mt-3 h-10 w-full rounded-xl bg-[#F0B428] text-[15px] font-extrabold text-black"
+            className="tour-gold-pulse mt-3 h-10 w-full rounded-xl bg-[#F0B428] text-[15px] font-extrabold text-black"
           >
             {pick(lang, "Tushunarli", "Понятно")}
           </button>
