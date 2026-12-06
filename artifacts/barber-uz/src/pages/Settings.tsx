@@ -4,6 +4,7 @@ import { Layout } from "@/components/Layout";
 import { Link } from "wouter";
 import { ChevronRight } from "lucide-react";
 import { motion } from "framer-motion";
+import { advancePageTour } from "@/lib/page-tour";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface MenuItem {
@@ -12,6 +13,7 @@ interface MenuItem {
   label: string;
   sub: string;
   onClick?: () => void;
+  tour?: string;
 }
 
 // ── Single menu row ───────────────────────────────────────────────────────────
@@ -45,7 +47,11 @@ function MenuRow({ item, index }: { item: MenuItem; index: number }) {
       {item.onClick ? (
         <button className="w-full text-left" onClick={item.onClick}>{inner}</button>
       ) : item.href ? (
-        <Link href={item.href}>{inner}</Link>
+        <Link
+          href={item.href}
+          data-tour={item.tour}
+          onClick={() => { if (item.tour === "mypage") advancePageTour("mypage"); }}
+        >{inner}</Link>
       ) : inner}
     </motion.div>
   );
@@ -57,7 +63,7 @@ function IndividualSettings({ userName }: { userName: string }) {
 
   const items: MenuItem[] = [
     { href: "/settings/profile",   emoji: "👤", label: t("settings.profile.solo"),    sub: t("settings.profile.solo_sub") },
-    { href: "/settings/page",      emoji: "🌐", label: t("settings.page.solo"),        sub: t("settings.page.solo_sub") },
+    { href: "/settings/page",      emoji: "🌐", label: t("settings.page.solo"),        sub: t("settings.page.solo_sub"), tour: "mypage" },
     { href: "/settings/analytics", emoji: "📊", label: t("settings.analytics"),        sub: t("settings.analytics_sub") },
     { href: "/settings/general",   emoji: "⚙️", label: t("settings.general"),          sub: t("settings.notifications_sub") },
     { href: "/settings/feedback",  emoji: "💬", label: t("settings.feedback"),         sub: t("settings.feedback_sub") },

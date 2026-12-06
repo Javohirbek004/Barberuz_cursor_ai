@@ -5,6 +5,22 @@ export const ONBOARDING_COMPLETED_KEY = "onboarding_completed";
 export const ONBOARDING_GREET_KEY = "barber_onboarding_greet";
 export const ONBOARDING_HINT_KEY = "barber_onboarding_hint";
 
+let greetOn = false;
+
+export function noteGreetStart() {
+  greetOn = true;
+}
+
+export function noteGreetEnd() {
+  if (!greetOn) return;
+  greetOn = false;
+  window.dispatchEvent(new Event("barber-greet-done"));
+}
+
+export function isGreetShowing() {
+  return greetOn;
+}
+
 /** Where a signed-in barber should land. New accounts finish the 6 screens first. */
 export function pathAfterAuth(): string {
   try {
