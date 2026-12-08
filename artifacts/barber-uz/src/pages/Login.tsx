@@ -92,7 +92,7 @@ export default function Login() {
         localStorage.setItem("barber_token", data.token);
         localStorage.setItem("barber_user", JSON.stringify(data.user));
         toast({ title: t("success") });
-        navigate(pathAfterAuth());
+        navigate(pathForAccount(data.user));
       },
       onError: (err) => {
         const code = loginErrorCode(err);

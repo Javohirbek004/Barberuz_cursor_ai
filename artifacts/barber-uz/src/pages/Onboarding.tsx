@@ -781,9 +781,22 @@ export default function Onboarding() {
     setServices((list) => {
       const next = [...list];
       for (const item of picked) {
-        const index = next.findIndex((row) => row.key === item.key);
-        if (index >= 0) next[index] = { ...next[index], name: item.name, duration: item.duration, price: item.price, category: item.category, on: true };
-        else next.push({ ...item, on: true });
+        const index = next.findIndex((row) =>
+          row.key === item.key
+          || row.name.trim().toLowerCase() === item.name.trim().toLowerCase(),
+        );
+        if (index >= 0) {
+          next[index] = {
+            ...next[index],
+            name: item.name,
+            duration: item.duration,
+            price: item.price,
+            category: item.category,
+            on: true,
+          };
+        } else {
+          next.push({ ...item, on: true });
+        }
       }
       return next;
     });
