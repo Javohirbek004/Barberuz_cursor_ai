@@ -118,16 +118,17 @@ export default function Login() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (loginMutation.isPending) return;
-    const slug = signupSlug(username);
-    if (!username.trim() || !password) {
+    const typed = username.trim();
+    if (!typed || !password) {
       setFormError("empty");
       return;
     }
-    if (!slug) {
+    // Send the typed text as-is. The server matches name, brand, and page address.
+    if (!signupSlug(typed) && !typed.replace(/[^a-zA-Z0-9а-яА-ЯёЁўқғҳЎҚҒҲ]/g, "").length) {
       setFormError("invalid");
       return;
     }
-    loginMutation.mutate({ data: { username: slug, password } });
+    loginMutation.mutate({ data: { username: typed, password } });
   };
 
   if (entryCode) {

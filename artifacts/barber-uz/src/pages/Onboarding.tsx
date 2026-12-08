@@ -404,6 +404,52 @@ export default function Onboarding() {
     return () => { live = false; };
   }, [navigate]);
 
+  // Restore services already saved on the server so a reload does not look empty
+  // and pressing next does not create the same service twice.
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      try {
+        const data = await api("/api/services") as {
+          services?: { id: string; name: string; duration: number; price: number; category?: string | null }[];
+        };
+        if (!live) return;
+        const remote = (data.services || []).filter((item) => item?.id && item?.name);
+        if (!remote.length) return;
+        setServices((prev) => {
+          const byId = new Map(prev.filter((item) => item.savedId).map((item) => [item.savedId as string, item]));
+          const byName = new Map(
+            prev
+              .filter((item) => item.on && item.name.trim())
+              .map((item) => [item.name.trim().toLowerCase(), item]),
+          );
+          const merged = remote.map((item) => {
+            const existing = byId.get(item.id) || byName.get(item.name.trim().toLowerCase());
+            return {
+              key: existing?.key || `srv-${item.id}`,
+              name: item.name,
+              duration: Number(item.duration) || existing?.duration || 30,
+              price: Number(item.price) || existing?.price || 0,
+              category: item.category || existing?.category || "Asosiy",
+              on: true,
+              custom: existing?.custom,
+              savedId: item.id,
+            } satisfies ServiceDraft;
+          });
+          const extras = prev.filter((item) => {
+            if (!item.on || !item.name.trim()) return false;
+            if (item.savedId && remote.some((row) => row.id === item.savedId)) return false;
+            return !remote.some((row) => row.name.trim().toLowerCase() === item.name.trim().toLowerCase());
+          });
+          return [...merged, ...extras];
+        });
+      } catch {
+        /* keep the draft as-is when the list cannot be loaded */
+      }
+    })();
+    return () => { live = false; };
+  }, []);
+
   useEffect(() => {
     const draft: Draft = {
       flow: FLOW,
@@ -461,6 +507,17 @@ export default function Onboarding() {
       byName.set(name, created.id);
       return created.id;
     }
+    let existingByName = new Map<string, string>();
+    try {
+      const data = await api("/api/services") as { services?: { id: string; name: string }[] };
+      existingByName = new Map(
+        (data.services || [])
+          .filter((item) => item?.id && item?.name)
+          .map((item) => [item.name.trim().toLowerCase(), item.id]),
+      );
+    } catch {
+      existingByName = new Map();
+    }
     const next = [...services];
     for (let i = 0; i < next.length; i++) {
       const item = next[i];
@@ -469,7 +526,7 @@ export default function Onboarding() {
       try {
         const categoryId = await ensure(String(item.category || "").trim() || "Asosiy");
         const body = { name, duration: Number(item.duration), price: Number(item.price), categoryId };
-        let savedId = item.savedId;
+        let savedId = item.savedId || existingByName.get(name.toLowerCase());
         if (savedId) {
           try { await api(`/api/services/${savedId}`, "PUT", body); }
           catch { savedId = undefined; }
@@ -484,6 +541,7 @@ export default function Onboarding() {
           }
         }
         if (!savedId) continue;
+        existingByName.set(name.toLowerCase(), savedId);
         next[i] = { ...item, savedId };
         setServices([...next]);
       } catch { /* this service stays in the draft and is sent again next time */ }
@@ -532,9 +590,15 @@ export default function Onboarding() {
         return;
       }
       stepLock.current = 0;
-      setStep(1);
-      showPageTop();
-      void saveServices();
+      setBusy(true);
+      try {
+        await saveServices();
+        setStep(1);
+        showPageTop();
+      } finally {
+        setBusy(false);
+        stepLock.current = null;
+      }
       return;
     }
     if (step === 1) {

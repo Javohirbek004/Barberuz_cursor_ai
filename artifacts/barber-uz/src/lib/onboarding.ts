@@ -55,11 +55,13 @@ export function pathForAccount(user: { onboardingCompleted?: boolean } | null): 
       localStorage.setItem(ONBOARDING_COMPLETED_KEY, "true");
       return "/dashboard";
     }
-    if (localStorage.getItem(ONBOARDING_PENDING_KEY) === "1") return "/onboarding";
+    // Incomplete setup always returns to the setup screens, even if the local flag was lost.
+    localStorage.setItem(ONBOARDING_PENDING_KEY, "1");
+    return "/onboarding";
   } catch {
     /* storage can be blocked */
   }
-  return "/dashboard";
+  return user.onboardingCompleted === true ? "/dashboard" : "/onboarding";
 }
 
 /** Ask the server who this phone is before choosing registration, setup, or the main page. */
