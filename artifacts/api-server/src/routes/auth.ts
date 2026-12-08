@@ -28,20 +28,38 @@ function formatUser(user: typeof usersTable.$inferSelect) {
   };
 }
 
+function loginKey(value: string): string {
+  return signupSlug(value).replace(/_/g, "");
+}
+
 async function findLoginCandidates(identifier: string) {
   const raw = identifier.trim().toLowerCase();
   const slug = signupSlug(identifier);
   const hyphen = slug.replace(/_/g, "-");
+  const compact = loginKey(identifier);
   const keys = [...new Set([raw, slug, hyphen].filter((value) => value.length > 0))];
   const filters = keys.map((key) => sql`lower(${usersTable.username}) = ${key}`);
-  if (raw) filters.push(sql`lower(${usersTable.name}) = ${raw}`);
-  if (slug) filters.push(sql`split_part(lower(${usersTable.username}), '-', 1) = ${slug}`);
+  if (raw) {
+    filters.push(sql`lower(${usersTable.name}) = ${raw}`);
+    filters.push(sql`lower(coalesce(${usersTable.brandName}, '')) = ${raw}`);
+  }
+  if (compact) {
+    // Match name, brand, or page address even when spaces or dashes differ.
+    filters.push(sql`regexp_replace(lower(${usersTable.username}), '[^a-z0-9]+', '', 'g') = ${compact}`);
+    filters.push(sql`regexp_replace(lower(${usersTable.name}), '[^a-z0-9]+', '', 'g') = ${compact}`);
+    filters.push(sql`regexp_replace(lower(coalesce(${usersTable.brandName}, '')), '[^a-z0-9]+', '', 'g') = ${compact}`);
+  }
   if (!filters.length) return [];
 
   const rows = await db.select().from(usersTable).where(or(...filters)).limit(20);
   const exact = rows.filter((user) => keys.includes(user.username.toLowerCase()));
-  const byName = rows.filter((user) => !exact.includes(user) && signupSlug(user.name) === slug);
-  return [...exact, ...byName];
+  const byIdentity = rows.filter((user) => {
+    if (exact.includes(user)) return false;
+    return loginKey(user.name) === compact
+      || loginKey(user.brandName || "") === compact
+      || loginKey(user.username) === compact;
+  });
+  return [...exact, ...byIdentity];
 }
 
 router.get("/name-check", async (req, res) => {

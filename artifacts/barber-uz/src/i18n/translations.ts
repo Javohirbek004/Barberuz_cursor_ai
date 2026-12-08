@@ -41,8 +41,8 @@ export const translations = {
     'login.error.invalid_password': "Parol notoʻgʻri, qayta urinib koʻring.",
 
     // Login
-    'login.phone_label': "Ismingizni kiriting",
-    'login.phone_placeholder': "Masalan: Ali yoki Ali_barber",
+    'login.phone_label': "Ism, brend yoki sahifa nomi",
+    'login.phone_placeholder': "Masalan: Ali, Ali Barber yoki ali-barber",
     'login.loading': "Kirilmoqda...",
     'login.error.missing': "Ism va parolni kiriting.",
     'login.error.bad': "Ism yoki parol noto‘g‘ri. Qayta urinib ko‘ring.",
@@ -355,8 +355,8 @@ export const translations = {
     'login.error.invalid_password': "Неверный пароль, попробуйте снова.",
 
     // Login
-    'login.phone_label': "Введите ваше имя",
-    'login.phone_placeholder': "Например: Али или Али барбер",
+    'login.phone_label': "Имя, бренд или адрес страницы",
+    'login.phone_placeholder': "Например: Али, Ali Barber или ali-barber",
     'login.loading': "Вход...",
     'login.error.missing': "Введите имя и пароль.",
     'login.error.bad': "Неверное имя или пароль. Попробуйте снова.",
