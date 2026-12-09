@@ -104,6 +104,8 @@ const pendingNoPayloadLogins = new Map<number, Date>();
 
 /** Customer booking phone verification: chatId → sessionId */
 const pendingBookingVerifications = new Map<number, string>();
+/** Client link (QR / invite): chatId → clientId, waiting for the phone share. */
+const pendingClientInvites = new Map<number, string>();
 const bookingPromptMessageIds = new Map<number, number[]>();
 
 const APP_ENTRY_BUTTON = "🌐 Ilovaga kirish";
@@ -586,6 +588,73 @@ function tashkentNowStamp(): { date: string; time: string } {
   return { date, time };
 }
 
+function barberDisplayName(barber?: { name?: string | null; brandName?: string | null }): string {
+  return barber?.name?.trim() || barber?.brandName?.trim() || "usta";
+}
+
+/** The phone button Telegram shows above the text field. */
+function contactKeyboard() {
+  return {
+    keyboard: [[{ text: "\uD83D\uDCF1 Raqamni yuborish", request_contact: true }]],
+    resize_keyboard: true,
+    one_time_keyboard: true,
+  };
+}
+
+async function sendClientInviteAsk(chatId: number, barberName: string) {
+  await callTelegram("sendMessage", {
+    chat_id: chatId,
+    text: `Assalomu alaykum! Sartaroshingiz ${barberName} bilan bog‘lanish, qayta bron qilish va navbat eslatmalarini olish uchun pastdagi «Raqamni yuborish» tugmasini bosib, raqamingizni yuboring.`,
+    reply_markup: contactKeyboard(),
+  });
+}
+
+/** The next visit this client still has, or null when nothing is ahead. */
+async function nextActiveBooking(clientId: string) {
+  const now = tashkentNowStamp();
+  const [active] = await db.select().from(bookingsTable).where(and(
+    eq(bookingsTable.clientId, clientId),
+    isNull(bookingsTable.deletedAt),
+    inArray(bookingsTable.status, ["pending", "confirmed"]),
+    sql`(${bookingsTable.date} > ${now.date} OR (${bookingsTable.date} = ${now.date} AND left(${bookingsTable.startTime}, 5) >= ${now.time}))`,
+  )).orderBy(bookingsTable.date, bookingsTable.startTime).limit(1);
+  return active ?? null;
+}
+
+async function sendClientLinked(chatId: number, clientName: string, barberName: string, active: typeof bookingsTable.$inferSelect | null) {
+  const lang = active ? asClientLang(active.clientLang) : await clientChatLang(chatId);
+  const lines = [
+    ct(
+      lang,
+      `Assalomu alaykum${clientName ? `, ${clientName}` : ""}! Sartaroshingiz ${barberName} bilan muvaffaqiyatli bog‘landingiz ✅`,
+      `Здравствуйте${clientName ? `, ${clientName}` : ""}! Вы успешно связаны с мастером ${barberName} ✅`,
+    ),
+  ];
+  if (active) {
+    lines.push(
+      "",
+      ct(lang, "Sizning faol broningiz:", "Ваша активная запись:"),
+      `📅 ${ct(lang, "Sana", "Дата")}: ${clientDateLabel(active.date, lang)}`,
+      `⏰ ${ct(lang, "Vaqti", "Время")}: ${active.startTime.slice(0, 5)}`,
+      `✂️ ${ct(lang, "Xizmat", "Услуга")}: ${active.serviceName?.trim() || ct(lang, "Xizmat", "Услуга")}`,
+      "",
+      ct(lang, "Endi barcha bronlaringizni kuzatib borishingiz, eslatmalar olishingiz va 24/7 navbatga yozilishingiz mumkin!", "Теперь вы можете следить за записями, получать напоминания и записываться в любое время."),
+      ct(lang, "💡 Eslatma: Qabul vaqti haqida eslatmalar olish uchun botni o‘chirmang (bloklamang).", "💡 Не удаляйте и не блокируйте бот, чтобы получать напоминания о записях."),
+    );
+  } else {
+    lines.push(
+      "",
+      ct(lang, "Endi barcha bronlaringizni kuzatib borishingiz, qabul vaqti haqida eslatmalar olishingiz hamda istalgan vaqtda 24/7 navbatga yozilishingiz mumkin!", "Теперь вы можете следить за записями, получать напоминания и записываться в любое время."),
+      ct(lang, "💡 Eslatma: Kelgusi bronlaringiz haqida xabardor bo‘lish uchun botni o‘chirmang (bloklamang).", "💡 Не удаляйте и не блокируйте бот, чтобы получать новости о следующих записях."),
+    );
+  }
+  await callTelegram("sendMessage", {
+    chat_id: chatId,
+    text: lines.join("\n"),
+    reply_markup: clientReplyKeyboard(lang),
+  });
+}
+
 async function handleClientInviteStart(
   chatId: number,
   clientId: string,
@@ -600,59 +669,121 @@ async function handleClientInviteStart(
     return;
   }
   const [barber] = await db.select().from(usersTable).where(eq(usersTable.id, client.barberId)).limit(1);
-  const tg = String(from?.id || chatId);
-  const username = typeof from?.username === "string" ? from.username.replace(/^@/, "") : null;
-  await db.update(clientsTable).set({
-    telegramId: tg,
-    telegramUsername: username,
-    updatedAt: new Date(),
-  }).where(eq(clientsTable.id, client.id));
+  const barberName = barberDisplayName(barber);
+
+  // A client who already shared a number keeps the link; ask again only when the phone is missing.
+  if (client.telegramId && client.phone && client.telegramId === String(from?.id || chatId)) {
+    pendingClientInvites.delete(chatId);
+    await sendClientLinked(chatId, client.name?.trim() || "", barberName, await nextActiveBooking(client.id));
+    return;
+  }
+
+  pendingClientInvites.set(chatId, client.id);
+  await sendClientInviteAsk(chatId, barberName);
+}
+
+/** Two client cards of one barber with the same number are one person: bookings and history move to the kept card. */
+async function mergeClientCards(keepId: string, extraId: string, barberId: string): Promise<void> {
+  try {
+    const [keep] = await db.select().from(clientsTable).where(eq(clientsTable.id, keepId)).limit(1);
+    const [extra] = await db.select().from(clientsTable).where(eq(clientsTable.id, extraId)).limit(1);
+    if (!keep || !extra) return;
+
+    const notes = [keep.notes, extra.notes]
+      .map((part) => (part || "").trim())
+      .filter((part, index, list) => part.length > 0 && list.indexOf(part) === index);
+
+    await db.transaction(async (tx) => {
+      await tx.update(bookingsTable)
+        .set({ clientId: keepId })
+        .where(eq(bookingsTable.clientId, extraId));
+      await tx.update(clientsTable)
+        .set({
+          visitCount: keep.visitCount + extra.visitCount,
+          totalSpent: String(Number(keep.totalSpent) + Number(extra.totalSpent)),
+          lastVisit: keep.lastVisit && extra.lastVisit
+            ? (keep.lastVisit > extra.lastVisit ? keep.lastVisit : extra.lastVisit)
+            : keep.lastVisit ?? extra.lastVisit,
+          notes: notes.length ? notes.join("\n") : null,
+          status: keep.status === "blacklist" || extra.status === "blacklist" ? "blacklist" : keep.status,
+          updatedAt: new Date(),
+        })
+        .where(eq(clientsTable.id, keepId));
+      await tx.delete(clientsTable).where(eq(clientsTable.id, extraId));
+    });
+    await syncClientMetrics(keepId, barberId);
+  } catch (err) {
+    console.warn("[ClientInvite] card merge skipped:", (err as Error).message);
+  }
+}
+
+async function handleClientInviteContact(
+  chatId: number,
+  phone: string | null,
+  tgUserId: string,
+  tgUsername: string | null,
+  contactName: string,
+  from?: Record<string, unknown>,
+) {
+  const clientId = pendingClientInvites.get(chatId);
+  if (!clientId) return;
+  const [client] = await db.select().from(clientsTable).where(eq(clientsTable.id, clientId)).limit(1);
+  if (!client) {
+    pendingClientInvites.delete(chatId);
+    await callTelegram("sendMessage", {
+      chat_id: chatId,
+      text: "Mijoz topilmadi. Sartaroshdan yangi havola so‘rang.",
+    });
+    return;
+  }
+  const [barber] = await db.select().from(usersTable).where(eq(usersTable.id, client.barberId)).limit(1);
+
+  const savedPhone = normalizePhone(phone) || normalizePhone(client.phone);
+  let card = client;
+  if (savedPhone) {
+    const sameNumber = await findClientByPhone(client.barberId, savedPhone, client.id);
+    if (sameNumber) {
+      // The number already has a card with this barber's history: keep that card, move the
+      // invite card's bookings onto it, and delete the extra so one person stays one card.
+      await db.update(clientsTable).set({
+        phone: savedPhone,
+        telegramId: tgUserId,
+        ...(tgUsername ? { telegramUsername: tgUsername } : {}),
+        updatedAt: new Date(),
+      }).where(eq(clientsTable.id, sameNumber.id));
+      await mergeClientCards(sameNumber.id, client.id, client.barberId);
+      const [kept] = await db.select().from(clientsTable).where(eq(clientsTable.id, sameNumber.id)).limit(1);
+      if (kept) card = kept;
+    } else {
+      await db.update(clientsTable).set({
+        phone: savedPhone,
+        telegramId: tgUserId,
+        ...(tgUsername ? { telegramUsername: tgUsername } : {}),
+        updatedAt: new Date(),
+      }).where(eq(clientsTable.id, client.id));
+    }
+  } else {
+    await db.update(clientsTable).set({
+      telegramId: tgUserId,
+      ...(tgUsername ? { telegramUsername: tgUsername } : {}),
+      updatedAt: new Date(),
+    }).where(eq(clientsTable.id, client.id));
+  }
+
   await db.update(bookingsTable).set({
-    clientTelegramId: tg,
+    clientTelegramId: tgUserId,
   }).where(and(
-    eq(bookingsTable.clientId, client.id),
+    eq(bookingsTable.clientId, card.id),
     isNull(bookingsTable.deletedAt),
     inArray(bookingsTable.status, ["pending", "confirmed"]),
   ));
 
-  const now = tashkentNowStamp();
-  const [active] = await db.select().from(bookingsTable).where(and(
-    eq(bookingsTable.clientId, client.id),
-    isNull(bookingsTable.deletedAt),
-    inArray(bookingsTable.status, ["pending", "confirmed"]),
-    sql`(${bookingsTable.date} > ${now.date} OR (${bookingsTable.date} = ${now.date} AND left(${bookingsTable.startTime}, 5) >= ${now.time}))`,
-  )).orderBy(bookingsTable.date, bookingsTable.startTime).limit(1);
+  const active = await nextActiveBooking(card.id);
+  pendingClientInvites.delete(chatId);
 
-  const lang = active ? asClientLang(active.clientLang) : await clientChatLang(chatId);
-  const clientName = client.name?.trim() || ct(lang, "Mijoz", "Клиент");
-  const barberName = barber?.name?.trim() || barber?.brandName?.trim() || ct(lang, "usta", "мастер");
-  const lines = [
-    ct(
-      lang,
-      `Assalomu alaykum, ${clientName}! Sartaroshingiz ${barberName} bilan muvaffaqiyatli bog‘landingiz ✅`,
-      `Здравствуйте, ${clientName}! Вы успешно связаны с мастером ${barberName} ✅`,
-    ),
-  ];
-  if (active) {
-    lines.push(
-      ct(lang, "Sizning faol broningiz mavjud:", "У вас есть активная запись:"),
-      `📅 ${ct(lang, "Sana", "Дата")}: ${clientDateLabel(active.date, lang)}`,
-      `⏰ ${ct(lang, "Vaqti", "Время")}: ${active.startTime.slice(0, 5)}`,
-      `✂️ ${ct(lang, "Xizmat", "Услуга")}: ${active.serviceName?.trim() || ct(lang, "Xizmat", "Услуга")}`,
-      ct(lang, "Endi barcha bronlaringizni kuzatib borishingiz, eslatmalar olishingiz va 24/7 navbatga yozilishingiz mumkin!", "Теперь вы можете следить за записями, получать напоминания и записываться в любое время."),
-      ct(lang, "💡 Eslatma: Qabul vaqtingizni o‘tkazib yubormaslik va eslatmalar olish uchun botni o‘chirmang (bloklamang).", "💡 Не удаляйте и не блокируйте бот, чтобы не пропустить время и напоминания."),
-    );
-  } else {
-    lines.push(
-      ct(lang, "Endi barcha bronlaringizni kuzatib borishingiz, qabul vaqti haqida eslatmalar olishingiz hamda istalgan vaqtda 24/7 navbatga yozilishingiz mumkin!", "Теперь вы можете следить за записями, получать напоминания и записываться в любое время."),
-      ct(lang, "💡 Eslatma: Kelgusi bronlaringiz haqida xabardor bo‘lish uchun botni o‘chirmang (bloklamang).", "💡 Не удаляйте и не блокируйте бот, чтобы получать новости о следующих записях."),
-    );
-  }
-  await callTelegram("sendMessage", {
-    chat_id: chatId,
-    text: lines.join("\n"),
-    reply_markup: clientReplyKeyboard(lang),
-  });
+  const firstName = typeof from?.first_name === "string" ? from.first_name.trim() : "";
+  const name = card.name?.trim() || contactName || firstName;
+  await sendClientLinked(chatId, name, barberDisplayName(barber), active);
 }
 
 async function findOtherBarberByTelegram(chatId: number, userId: string) {
@@ -1069,6 +1200,9 @@ export async function handleTelegramUpdate(update: unknown) {
       .split("@")[0]
       .trim();
 
+    // Only the client link keeps a phone request open; any other start replaces it.
+    if (!/^client_/i.test(payload)) pendingClientInvites.delete(chatId);
+
     if (payload.toLowerCase() === "reset_password") {
       await handlePasswordResetStart(chatId);
       return;
@@ -1158,6 +1292,10 @@ export async function handleTelegramUpdate(update: unknown) {
     const phone    = (contact.phone_number as string) || null;
     const tgUserId = String((contact.user_id as number) || chatId);
     const tgUsername = (from?.username as string) || null;
+    const contactName = [contact.first_name, contact.last_name]
+      .filter((part): part is string => typeof part === "string" && part.trim().length > 0)
+      .join(" ")
+      .trim();
 
     // The number must belong to the person sending it. A contact card of somebody else
     // would otherwise let a stranger sign in as that barber or claim their number.
@@ -1227,6 +1365,12 @@ export async function handleTelegramUpdate(update: unknown) {
       return;
     }
 
+    // A client who came from the QR / invite link and tapped the phone button.
+    if (pendingClientInvites.has(chatId)) {
+      await handleClientInviteContact(chatId, phone, tgUserId, tgUsername, contactName, from);
+      return;
+    }
+
     // Check if this is a booking phone verification flow (MUST come first).
     // Primary: in-memory map. Fallback: DB lookup by clientTelegramId (handles
     // server restarts that clear the in-memory map).
@@ -1293,6 +1437,19 @@ export async function handleTelegramUpdate(update: unknown) {
     const authPendingText = pendingAuthLogins.get(chatId);
     if (authPendingText && authPendingText.step === "phone") {
       await sendAuthPhoneRequest(chatId, authPendingText.lang);
+      return;
+    }
+    if (pendingClientInvites.has(chatId)) {
+      const clientId = pendingClientInvites.get(chatId)!;
+      const [card] = await db
+        .select({ barberId: clientsTable.barberId })
+        .from(clientsTable)
+        .where(eq(clientsTable.id, clientId))
+        .limit(1);
+      const [barber] = card
+        ? await db.select({ name: usersTable.name, brandName: usersTable.brandName }).from(usersTable).where(eq(usersTable.id, card.barberId)).limit(1)
+        : [];
+      await sendClientInviteAsk(chatId, barberDisplayName(barber));
       return;
     }
     if (pendingBotConnect.has(chatId)) {
