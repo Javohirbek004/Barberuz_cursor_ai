@@ -517,6 +517,8 @@ export function BookingDetailModal({
             clientName={clientData?.name || booking.clientName}
             phone={phone}
             barberName={user?.name || ""}
+            bookingDate={booking.date}
+            bookingTime={booking.startTime}
           />
 
           {/* ── Section 4: Action buttons ── */}
