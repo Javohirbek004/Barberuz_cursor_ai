@@ -76,12 +76,16 @@ export function BotLinkPrompt({
   clientName,
   phone,
   barberName,
+  bookingDate,
+  bookingTime,
 }: {
   show: boolean;
   clientId?: string | null;
   clientName: string;
   phone?: string | null;
   barberName: string;
+  bookingDate?: string;
+  bookingTime?: string;
 }) {
   if (!show || !clientId) return null;
   return (
@@ -90,6 +94,8 @@ export function BotLinkPrompt({
       clientName={clientName}
       phone={phone}
       barberName={barberName}
+      bookingDate={bookingDate}
+      bookingTime={bookingTime}
     />
   );
 }

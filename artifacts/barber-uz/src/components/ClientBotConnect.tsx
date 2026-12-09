@@ -1,28 +1,9 @@
-import { useEffect, useRef, useState } from "react";
-import { Loader2, X } from "lucide-react";
-import { useQueryClient } from "@tanstack/react-query";
-import { getGetClientQueryKey, getListClientsQueryKey } from "@workspace/api-client-react";
+import { useEffect, useState } from "react";
+import { Loader2, X, Copy, Check } from "lucide-react";
+import QRCode from "react-qr-code";
 import { useBotUsername } from "@/lib/bot-link";
-import { isTelegramWebApp, openTelegramPhone } from "@/lib/telegram-webapp";
 import { useTranslation } from "@/i18n/LanguageContext";
 import { pick } from "@/i18n/pick";
-
-type PhoneState = "free" | "unlinked" | "linked";
-
-type PhoneHit = {
-  ready: boolean;
-  state?: PhoneState;
-  clientId?: string;
-  name?: string;
-};
-
-function authHeaders(): Record<string, string> {
-  const token = localStorage.getItem("barber_token") || "";
-  return {
-    Authorization: `Bearer ${token}`,
-    "Content-Type": "application/json",
-  };
-}
 
 function inviteText(barberName: string, botUsername: string, clientId: string): string {
   return `Salom! Sartaroshingiz ${barberName} qabuliga yozildingiz. Broningizni boshqarish, eslatmalar olish va keyingi safar 24/7 navbatga yozilish uchun quyidagi havola orqali botga o‘ting: https://t.me/${botUsername}?start=client_${clientId}`;
@@ -44,289 +25,50 @@ async function copyText(value: string): Promise<void> {
   }
 }
 
-const NOTICE_KEY = "zumio_bot_link_notice";
-
-function accountId(): string {
-  try {
-    const user = JSON.parse(localStorage.getItem("barber_user") || "null") as { id?: string } | null;
-    if (user?.id) return String(user.id);
-  } catch { /* the saved account can be unreadable */ }
-  return localStorage.getItem("zumio_device_account_id") || "account";
-}
-
-function noticeSeen(): boolean {
-  try {
-    return localStorage.getItem(`${NOTICE_KEY}:${accountId()}`) === "1";
-  } catch {
-    return false;
-  }
-}
-
-function markNoticeSeen() {
-  try {
-    localStorage.setItem(`${NOTICE_KEY}:${accountId()}`, "1");
-  } catch { /* a private browser can refuse storage */ }
-}
-
-function openSms(phone: string, body: string) {
-  const isiOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
-  const href = isiOS
-    ? `sms:${phone}&body=${encodeURIComponent(body)}`
-    : `sms:${phone}?body=${encodeURIComponent(body)}`;
-  window.location.href = href;
-}
-
 export function ClientBotConnect({
   clientId,
   clientName,
-  phone,
   barberName,
+  bookingTime,
 }: {
   clientId: string;
   clientName: string;
   phone?: string | null;
   barberName: string;
+  bookingDate?: string;
+  bookingTime?: string;
 }) {
   const botUsername = useBotUsername();
   const { lang } = useTranslation();
-  const queryClient = useQueryClient();
-  const [knownPhone, setKnownPhone] = useState((phone || "").trim());
-  const [phoneOpen, setPhoneOpen] = useState(false);
-  const [channelOpen, setChannelOpen] = useState(false);
-  const [noticeOpen, setNoticeOpen] = useState(false);
-  const [noticeHiding, setNoticeHiding] = useState(false);
-  const [infoPulse, setInfoPulse] = useState(false);
-  const infoRef = useRef<HTMLButtonElement>(null);
-  const cardRef = useRef<HTMLDivElement>(null);
-  const hideTimer = useRef<number | null>(null);
-  const telegramWait = useRef<number | null>(null);
-  const telegramVis = useRef<(() => void) | null>(null);
-  const [webWait, setWebWait] = useState(false);
-  const [webNote, setWebNote] = useState<null | "missing" | "copied">(null);
-  const [digits, setDigits] = useState("");
-  const [checking, setChecking] = useState(false);
-  const [hit, setHit] = useState<PhoneHit | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [targetId, setTargetId] = useState(clientId);
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [copied, setCopied] = useState(false);
 
-  useEffect(() => {
-    setKnownPhone((phone || "").trim());
-  }, [phone]);
+  const botLink = `https://t.me/${botUsername}?start=client_${clientId}`;
 
-  useEffect(() => {
-    if (!phoneOpen) return;
-    if (digits.length !== 9) {
-      setChecking(false);
-      setHit(null);
-      return;
-    }
-    let live = true;
-    setChecking(true);
-    setHit(null);
-    const timer = window.setTimeout(() => {
-      void fetch(`/api/clients/phone-check?phone=${encodeURIComponent(`+998${digits}`)}`, {
-        headers: authHeaders(),
-      })
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data: PhoneHit | null) => {
-          if (!live) return;
-          setHit(data && data.ready ? data : null);
-        })
-        .catch(() => {
-          if (live) setHit(null);
-        })
-        .finally(() => {
-          if (live) setChecking(false);
-        });
-    }, 400);
-    return () => {
-      live = false;
-      window.clearTimeout(timer);
-    };
-  }, [digits, phoneOpen]);
-
-  function stopTelegramWait() {
-    if (telegramWait.current != null) window.clearTimeout(telegramWait.current);
-    telegramWait.current = null;
-    if (telegramVis.current) {
-      document.removeEventListener("visibilitychange", telegramVis.current);
-      telegramVis.current = null;
-    }
-    setWebWait(false);
-  }
-
-  function watchTelegramOpen() {
-    stopTelegramWait();
-    setWebNote(null);
-    setWebWait(true);
-    const onHidden = () => {
-      if (document.hidden) stopTelegramWait();
-    };
-    telegramVis.current = onHidden;
-    document.addEventListener("visibilitychange", onHidden);
-    telegramWait.current = window.setTimeout(() => {
-      telegramWait.current = null;
-      if (telegramVis.current) {
-        document.removeEventListener("visibilitychange", telegramVis.current);
-        telegramVis.current = null;
-      }
-      if (!document.hidden) {
-        setWebWait(false);
-        setWebNote("missing");
-      }
-    }, 2500);
-  }
-
-  useEffect(() => () => {
-    if (hideTimer.current != null) window.clearTimeout(hideTimer.current);
-    if (telegramWait.current != null) window.clearTimeout(telegramWait.current);
-    if (telegramVis.current) document.removeEventListener("visibilitychange", telegramVis.current);
-  }, []);
-
-  function openUnderSheet() {
-    if (knownPhone) {
-      setPhoneOpen(false);
-      setChannelOpen(true);
-      return;
-    }
-    setChannelOpen(false);
-    setDigits("");
-    setHit(null);
-    setChecking(false);
-    setPhoneOpen(true);
-  }
-
-  function start() {
-    setTargetId(clientId);
-    stopTelegramWait();
-    setWebNote(null);
-    openUnderSheet();
-    if (noticeSeen()) return;
-    setNoticeHiding(false);
-    setNoticeOpen(true);
-  }
-
-  function finishNotice() {
-    setNoticeOpen(false);
-    setNoticeHiding(false);
-    const card = cardRef.current;
-    if (card) {
-      card.style.transition = "";
-      card.style.transform = "";
-      card.style.opacity = "";
-    }
-    setInfoPulse(true);
-    window.setTimeout(() => setInfoPulse(false), 900);
-  }
-
-  function continueAfterNotice() {
-    if (noticeHiding) return;
-    markNoticeSeen();
-    if (!phoneOpen && !channelOpen) openUnderSheet();
-    const info = infoRef.current;
-    const card = cardRef.current;
-    if (!info || !card) {
-      finishNotice();
-      return;
-    }
-    const infoBox = info.getBoundingClientRect();
-    const cardBox = card.getBoundingClientRect();
-    const dx = infoBox.left + infoBox.width / 2 - (cardBox.left + cardBox.width / 2);
-    const dy = infoBox.top + infoBox.height / 2 - (cardBox.top + cardBox.height / 2);
-    setNoticeHiding(true);
-    card.style.transition = "transform 520ms cubic-bezier(.22,.8,.2,1), opacity 520ms ease";
-    card.style.transform = `translate(${dx}px, ${dy}px) scale(0.06)`;
-    card.style.opacity = "0";
-    if (hideTimer.current != null) window.clearTimeout(hideTimer.current);
-    hideTimer.current = window.setTimeout(finishNotice, 540);
-  }
-
-  function closePhone() {
-    if (saving) return;
-    setPhoneOpen(false);
-  }
-
-  function closeChannel() {
-    stopTelegramWait();
-    setWebNote(null);
-    setChannelOpen(false);
-  }
-
-  async function savePhone() {
-    if (digits.length !== 9 || checking || !hit || saving) return;
-    const typed = `+998${digits}`;
-    if (hit.state === "linked") {
-      if (hit.clientId === clientId) {
-        setSaving(true);
-        try {
-          await fetch(`/api/clients/${clientId}`, {
-            method: "PATCH",
-            headers: authHeaders(),
-            body: JSON.stringify({ phone: typed }),
-          });
-        } finally {
-          setSaving(false);
-        }
-      }
-      setKnownPhone(typed);
-      setPhoneOpen(false);
-      return;
-    }
-    const nextId = hit.state === "unlinked" && hit.clientId ? hit.clientId : clientId;
-    if (hit.state === "free") {
-      setSaving(true);
-      try {
-        const res = await fetch(`/api/clients/${clientId}`, {
-          method: "PATCH",
-          headers: authHeaders(),
-          body: JSON.stringify({ phone: typed }),
-        });
-        if (!res.ok) return;
-      } finally {
-        setSaving(false);
-      }
-      setKnownPhone(typed);
-      void queryClient.invalidateQueries({ queryKey: getGetClientQueryKey(clientId) });
-      void queryClient.invalidateQueries({ queryKey: getListClientsQueryKey() });
-    }
-    setTargetId(nextId);
-    setPhoneOpen(false);
-    setChannelOpen(true);
-  }
-
-  async function sendTelegram() {
-    if (webWait) return;
-    const text = inviteText(barberName || "usta", botUsername, targetId);
+  async function handleCopy() {
+    if (loading || copied) return;
+    setLoading(true);
+    
+    // Smooth transition
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    
+    const text = inviteText(barberName || "usta", botUsername, clientId);
     await copyText(text);
-    const number = knownPhone || `+998${digits}`;
-    if (isTelegramWebApp()) {
-      watchTelegramOpen();
-      openTelegramPhone(number);
-      return;
-    }
-    window.location.href = `tg://resolve?phone=${encodeURIComponent(number)}`;
+    
+    setLoading(false);
+    setCopied(true);
   }
 
-  async function sendSms() {
-    const text = inviteText(barberName || "usta", botUsername, targetId);
-    const number = knownPhone || `+998${digits}`;
-    if (isTelegramWebApp()) {
-      stopTelegramWait();
-      await copyText(text);
-      setWebNote("copied");
-      return;
-    }
-    setChannelOpen(false);
-    setPhoneOpen(false);
-    openSms(number, text);
-  }
-
-  const saveDisabled = digits.length !== 9 || checking || !hit || saving;
-  const linked = hit?.state === "linked";
-  const foundName = hit?.name?.trim() || clientName;
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 2500);
+    return () => clearTimeout(timer);
+  }, [copied]);
 
   return (
     <>
+      {/* Botga ulash triggering box */}
       <div
         data-testid="bot-link-box"
         className="mt-3 rounded-2xl border border-primary/45 bg-primary/10 px-3 py-3"
@@ -337,8 +79,8 @@ export function ClientBotConnect({
           <button
             type="button"
             data-testid="bot-link-button"
-            onClick={start}
-            className="shrink-0 rounded-xl bg-primary px-3.5 py-2 text-sm font-extrabold text-primary-foreground"
+            onClick={() => setOpen(true)}
+            className="shrink-0 rounded-xl bg-primary px-3.5 py-2 text-sm font-extrabold text-primary-foreground transition-all active:scale-[0.98]"
           >
             {pick(lang, "Botga ulash", "Подключить к боту")}
           </button>
@@ -348,145 +90,81 @@ export function ClientBotConnect({
         </p>
       </div>
 
-      {phoneOpen && (
-        <div className="fixed inset-0 z-[230] flex items-end bg-black/70 sm:items-center sm:justify-center">
-          <div className="w-full max-w-md rounded-t-3xl bg-[#1a1a1f] border border-white/10 p-4 sm:rounded-3xl">
-            <div className="flex items-center justify-between gap-3">
-              <h2 className="min-w-0 flex-1 text-base font-bold text-foreground">⚠️ Telefon raqami kiritilmagan</h2>
-              <div className="flex shrink-0 items-center gap-2">
-                <button
-                  ref={infoRef}
-                  type="button"
-                  aria-label={pick(lang, "Eslatma", "Напоминание")}
-                  onClick={() => setNoticeOpen(true)}
-                  className={`h-9 w-9 rounded-full border border-white/20 text-sm font-bold text-foreground ${infoPulse ? "ring-2 ring-primary" : ""}`}
-                >
-                  i
-                </button>
-                <button type="button" aria-label="Yopish" onClick={closePhone} className="h-9 w-9 rounded-xl bg-white/8 text-muted-foreground">
-                  <X className="mx-auto h-4 w-4" />
-                </button>
-              </div>
-            </div>
-            <p className="mt-3 text-sm leading-snug text-muted-foreground">
-              Mijozni botga ulash uchun uning telefon raqami kiritilgan bo‘lishi kerak. Iltimos, avval raqamni kiriting.
-            </p>
-            <div className="relative mt-4">
-              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-foreground">+998</span>
-              <input
-                value={digits}
-                inputMode="numeric"
-                autoFocus
-                onChange={(e) => setDigits(e.target.value.replace(/\D/g, "").slice(0, 9))}
-                className="h-12 w-full rounded-xl border border-white/10 bg-background pl-14 pr-10 text-sm"
-              />
-              {checking && <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
-            </div>
-            {hit?.state === "unlinked" && (
-              <p className="mt-2 text-sm font-medium leading-snug text-yellow-400">
-                ⚠️ Ushbu raqam {foundName} profilida bor, lekin botga ulanmagan.
-              </p>
-            )}
-            {hit?.state === "linked" && (
-              <p className="mt-2 text-sm font-medium leading-snug text-green-400">
-                ✅ Bu raqam bazada mavjud va botga ulangan: {foundName}
-              </p>
-            )}
-            <button
-              type="button"
-              disabled={saveDisabled}
-              onClick={() => void savePhone()}
-              className="mt-4 h-12 w-full rounded-xl bg-primary text-sm font-extrabold text-black disabled:opacity-40"
-            >
-              {linked ? "✅ Botga ulangan" : "Saqlash"}
-            </button>
-          </div>
-        </div>
-      )}
+      {/* Dark-mode compact Bottom Sheet (Mobile) & Modal (Desktop) */}
+      {open && (
+        <div className="fixed inset-0 z-[230] flex items-end justify-center bg-black/75 p-0 sm:items-center sm:p-4 animate-in fade-in duration-200">
+          {/* Scrim click to close */}
+          <div className="absolute inset-0" onClick={() => setOpen(false)} />
+          
+          <div className="relative w-full max-w-md bg-[#0A1929] border border-[#F0B428]/35 p-5 rounded-t-[28px] sm:rounded-[24px] shadow-2xl flex flex-col z-10 animate-in slide-in-from-bottom duration-300 sm:zoom-in-95">
+            {/* Grab handle for bottom sheet on mobile */}
+            <div className="w-10 h-1 bg-white/20 rounded-full mx-auto mb-4 sm:hidden" />
 
-      {channelOpen && (
-        <div className="fixed inset-0 z-[230] flex items-end bg-black/70 sm:items-center sm:justify-center">
-          <div className="w-full max-w-md rounded-t-3xl bg-[#1a1a1f] border border-white/10 p-4 sm:rounded-3xl">
-            <div className="flex items-center justify-between gap-3">
-              <h2 className="pl-6 text-base font-bold text-foreground">{pick(lang, "Botga ulash", "Подключить к боту")}</h2>
-              <div className="flex shrink-0 items-center gap-2">
-                <button
-                  ref={infoRef}
-                  type="button"
-                  aria-label={pick(lang, "Eslatma", "Напоминание")}
-                  onClick={() => setNoticeOpen(true)}
-                  className={`h-9 w-9 rounded-full border border-white/20 text-sm font-bold text-foreground ${infoPulse ? "ring-2 ring-primary" : ""}`}
-                >
-                  i
-                </button>
-                <button type="button" aria-label="Yopish" onClick={closeChannel} className="h-9 w-9 rounded-xl bg-white/8 text-muted-foreground">
-                  <X className="mx-auto h-4 w-4" />
-                </button>
-              </div>
+            {/* Header */}
+            <div className="flex items-start justify-between gap-3">
+              <h2 className="text-lg font-bold text-white font-display leading-tight">
+                {pick(lang, "Mijozni botga ulash", "Подключить клиента")}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="h-8 w-8 rounded-lg bg-white/5 border border-white/10 text-white/70 flex items-center justify-center transition-all hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
             </div>
-            <p className="mt-3 text-sm leading-snug text-muted-foreground">
-              {pick(lang, "Mijozni botga ulash va bron tafsilotlarini yuborish uchun qaysi aloqa turini tanlaysiz?", "Как отправить клиенту подключение к боту и детали записи?")}
-            </p>
-            {webNote === "missing" && (
-              <p className="mt-3 text-sm font-medium leading-snug text-yellow-400">
-                {pick(
-                  lang,
-                  "Bu raqamda Telegram topilmadi yoki profil sozlamalari yopiq. Endi SMS orqali yuborib ko‘ring.",
-                  "В этом номере Telegram не найден или профиль закрыт. Попробуйте отправить через SMS.",
-                )}
-              </p>
-            )}
-            {webNote === "copied" && (
-              <p className="mt-3 text-sm font-medium leading-snug text-green-400">
-                {pick(
-                  lang,
-                  "Xabar matni nusxalandi. Endi o‘zingizning SMS ilovangizga kirib, ushbu matnni mijoz raqamiga  yuborishingiz mumkun.",
-                  "Текст сообщения скопирован. Теперь откройте своё SMS-приложение и отправьте этот текст на номер клиента.",
-                )}
-              </p>
-            )}
-            <button type="button" disabled={webWait} onClick={() => void sendTelegram()} className="mt-4 h-12 w-full rounded-xl bg-primary text-sm font-extrabold text-black disabled:opacity-40">
-              {webWait
-                ? pick(lang, "Tekshirilmoqda...", "Проверка...")
-                : pick(lang, "✈️ Telegram orqali", "✈️ Через Telegram")}
-            </button>
-            <button type="button" disabled={webWait} onClick={() => void sendSms()} className="mt-2 h-12 w-full rounded-xl border border-white/15 text-sm font-semibold text-foreground disabled:opacity-40">
-              {pick(lang, webNote === "missing" ? "💬 SMS orqali yuborish" : "💬 SMS orqali", webNote === "missing" ? "💬 Отправить по SMS" : "💬 Через SMS")}
-            </button>
-            <button type="button" onClick={closeChannel} className="mt-3 h-11 w-full rounded-xl text-sm text-muted-foreground">
-              {pick(lang, "Bekor qilish", "Отмена")}
-            </button>
-          </div>
-        </div>
-      )}
 
-      {noticeOpen && (
-        <div className={`fixed inset-0 z-[260] flex items-center justify-center p-4 transition-colors duration-300 ${noticeHiding ? "pointer-events-none bg-transparent" : "bg-black/70"}`}>
-          <div ref={cardRef} className="w-full max-w-md rounded-3xl border border-white/10 bg-[#1a1a1f] p-5">
-            <h2 className="text-xl font-bold text-foreground">{pick(lang, "Eslatma!", "Напоминание!")}</h2>
-            <p className="mt-4 text-sm leading-snug text-muted-foreground">
-              <span className="font-semibold text-foreground">{pick(lang, "Telegram orqali: ", "Через Telegram: ")}</span>
+            {/* Subtitle */}
+            <p className="mt-2 text-xs leading-relaxed text-muted-foreground/90 pr-2">
               {pick(
                 lang,
-                "Yuborish tanlanganda mijoz raqami bo‘yicha Telegram qidiriladi. Profil topilsa, chat avtomatik ochiladi va yuboriladigan xabar nusxalanadi — siz shunchaki shu xabarni chatga joylab yuborishingiz kerak. Agar chat ochilmasa yoki profil topilmasa, SMS xizmatidan foydalanishingiz mumkin.",
-                "При выборе отправки Telegram ищется по номеру клиента. Если профиль найден, чат откроется сам, а текст сообщения скопируется — вам останется вставить его в чат и отправить. Если чат не открылся или профиль не найден, можно воспользоваться SMS.",
+                "Mijoz QR kodni skanerlab, botga oʻtib raqamini yuborsin — shunda botga ulanadi.",
+                "Клиент должен отсканировать QR-код, перейти в бот и отправить свой номер."
               )}
             </p>
-            <p className="mt-3 text-sm leading-snug text-muted-foreground">
-              <span className="font-semibold text-foreground">{pick(lang, "SMS orqali: ", "Через SMS: ")}</span>
-              {pick(
-                lang,
-                "Yuboriladigan xabar telefoningizdagi aloqa paketi yoki SMS hisobingizdan ketadi.",
-                "Сообщение спишется с пакета связи или SMS-баланса вашего телефона.",
-              )}
-            </p>
+
+            {/* QR Code wrapper */}
+            <div className="mt-5 bg-white rounded-[20px] p-4.5 flex justify-center items-center shadow-lg w-max mx-auto border border-white/5">
+              <QRCode value={botLink} size={170} level="M" bgColor="#ffffff" fgColor="#0A1929" />
+            </div>
+
+            {/* Client name and booking time badge */}
+            <div className="mt-4 mx-auto flex items-center justify-center gap-1.5 bg-[#F0B428]/10 border border-[#F0B428]/25 rounded-full px-3.5 py-1.5 text-xs font-semibold text-[#f4d289] w-max max-w-full">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#F0B428] animate-pulse" />
+              <span className="truncate">
+                {clientName}{bookingTime ? ` · ${bookingTime}` : ""}
+              </span>
+            </div>
+
+            {/* Copy CTA button */}
             <button
               type="button"
-              onClick={continueAfterNotice}
-              className="mt-5 h-12 w-full rounded-xl bg-primary text-sm font-extrabold text-black"
+              onClick={handleCopy}
+              disabled={loading}
+              className="mt-5 h-12 w-full rounded-xl bg-[#F0B428] text-sm font-bold text-[#0A1929] flex items-center justify-center gap-2 shadow-[0_8px_20px_rgba(240,180,40,0.22)] transition-all hover:bg-[#f2bd3f] active:scale-[0.98] disabled:opacity-85"
             >
-              {pick(lang, "Tushunarli", "Понятно")}
+              {loading ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>{pick(lang, "Tayyorlanmoqda...", "Подготовка...")}</span>
+                </>
+              ) : copied ? (
+                <>
+                  <Check className="h-4 w-4" />
+                  <span>{pick(lang, "Nusxalandi ✓", "Скопировано ✓")}</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="h-4 w-4" />
+                  <span>
+                    {pick(lang, "Bot linki va xabarini nusxalash", "Копировать ссылку и сообщение")}
+                  </span>
+                </>
+              )}
             </button>
+            
+            {/* Safe area padding for mobile home indicator */}
+            <div className="h-2 sm:h-0" />
           </div>
         </div>
       )}
