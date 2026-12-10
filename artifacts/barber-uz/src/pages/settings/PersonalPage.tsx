@@ -326,6 +326,7 @@ function profileToApi(p: ProfileData) {
     phone: p.phone.trim() ? p.phone.trim() : null,
     phoneVisible: p.phoneVisible,
     instagram: p.instagram.replace(/^@+/, ""),
+    telegramUsername: p.telegram.replace(/^@+/, ""),
     avatarUrl: p.avatarUrl,
     galleryImages: JSON.stringify(p.galleryImages),
   };
@@ -1148,28 +1149,24 @@ function AsosiyTab({
       <div className="space-y-3">
         <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">{pick(lang, "Ijtimoiy tarmoqlar", "Соцсети")}</label>
 
-        {/* Telegram — read-only, clickable if username set */}
+        {/* Telegram — username only, @ auto-prepended */}
         <div className="flex items-center gap-2">
           <div className="w-9 h-9 rounded-xl bg-[#2AABEE]/10 border border-[#2AABEE]/20 flex items-center justify-center shrink-0">
             <Send className="w-4 h-4 text-[#2AABEE]" />
           </div>
-          {profile.telegram ? (
-            <div className="flex-1 h-10 rounded-xl bg-white/5 border border-white/8 flex items-center overflow-hidden">
-              <span className="pl-3 pr-1 text-sm text-muted-foreground/60 select-none shrink-0">@</span>
-              <a
-                href={`https://t.me/${profile.telegram.replace(/^@+/, "")}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex-1 h-full flex items-center text-sm text-[#2AABEE] hover:underline pr-3"
-              >
-                {profile.telegram.replace(/^@+/, "")}
-              </a>
-            </div>
-          ) : (
-            <div className="flex-1 h-10 px-3 rounded-xl bg-white/5 border border-white/4 flex items-center text-sm text-muted-foreground/50 cursor-default">
-              {pick(lang, "Telegram orqali kirish orqali qo'shiladi", "Добавится при входе через Telegram")}
-            </div>
-          )}
+          <div className="flex-1 h-10 rounded-xl bg-white/5 border border-white/8 flex items-center overflow-hidden focus-within:border-primary/50 transition-colors">
+            <span className="pl-3 pr-1 text-sm text-muted-foreground/60 select-none shrink-0">@</span>
+            <input
+              value={profile.telegram.replace(/^@+/, "")}
+              onChange={e => set("telegram", e.target.value.replace(/^@+/, ""))}
+              placeholder="username"
+              inputMode="text"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              className="flex-1 h-full bg-transparent text-sm focus:outline-none pr-3"
+            />
+          </div>
         </div>
 
         {/* Instagram — username only, @ auto-prepended */}
