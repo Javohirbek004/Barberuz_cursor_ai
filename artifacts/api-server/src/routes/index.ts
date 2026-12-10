@@ -13,6 +13,7 @@ import feedbackRouter from "./feedback";
 import publicRouter from "./public";
 import expensesRouter from "./expenses";
 import qrFileRouter from "./qr-file";
+import ownerBotRouter from "./owner-bot";
 
 const router: IRouter = Router();
 
@@ -30,5 +31,6 @@ router.use("/feedback", feedbackRouter);
 router.use("/public", publicRouter);
 router.use("/expenses", expensesRouter);
 router.use("/qr-file", qrFileRouter);
+router.use("/owner-bot", ownerBotRouter);
 
 export default router;

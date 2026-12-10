@@ -9,6 +9,8 @@ import { getLivePendingRegistration, openAccountFromPending, savePendingRegistra
 import { lookupNameSlug } from "../lib/public-slug";
 import { signupSlug } from "../lib/signup-name";
 import { getTelegramBotUsername } from "../lib/telegram-token";
+import { notifyOwner } from "../lib/owner-notify";
+import { newBarberText } from "../lib/owner-report";
 
 const router = Router();
 
@@ -113,6 +115,9 @@ router.post("/register", async (req, res) => {
       lang: lang === "ru" ? "ru" : "uz",
     });
     const user = await openAccountFromPending(pending);
+    void newBarberText({ name: user.name, phone: user.phone })
+      .then((text) => notifyOwner(text))
+      .catch(() => {});
     const token = generateToken(user.id, 7 * 24 * 60 * 60, user.sessionEpoch ?? 0);
     res.status(201).json({
       user: formatUser(user),
