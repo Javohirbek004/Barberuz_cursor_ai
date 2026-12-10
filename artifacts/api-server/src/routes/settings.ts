@@ -7,6 +7,7 @@ import { consumeRateLimit } from "../lib/rate-limit";
 import { bumpSessionEpoch } from "../lib/session-epoch";
 import { normalizePhone } from "../lib/phone";
 import { SLUG_LOCK_MS, isSlugAvailable, lookupNameSlug, repairAccidentalSlug, suggestSlug, validateSlug } from "../lib/public-slug";
+import { notifyBarberReady } from "../lib/owner-signups";
 
 const router = Router();
 const ALLOWED_BUFFER_MINUTES = [0, 5, 10, 15, 20];
@@ -151,6 +152,7 @@ router.put("/profile", authenticate, async (req, res) => {
         }
       }
     }
+    const becameReady = rawOnboarding === true && user.onboardingCompleted !== true;
     const [updated] = await db.update(usersTable)
       .set({
         ...(cleanName !== undefined && { name: cleanName }),
@@ -182,6 +184,10 @@ router.put("/profile", authenticate, async (req, res) => {
       })
       .where(eq(usersTable.id, user.id))
       .returning();
+    // Announce the account only on the step that makes it usable, not on every save.
+    if (becameReady && updated) {
+      void notifyBarberReady({ id: updated.id, name: updated.name, phone: updated.phone });
+    }
     res.json(formatProfile(updated));
   } catch (err) {
     const wrapped = err as { code?: string; constraint?: string; cause?: { code?: string; constraint?: string } };
