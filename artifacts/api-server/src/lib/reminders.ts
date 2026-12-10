@@ -21,6 +21,7 @@ import { getTelegramBotToken } from "./telegram-token";
 import { bindBarberTelegramChat } from "./barber-telegram";
 import { barberEntryMarkup } from "./barber-entry-keyboard";
 import { buildBarberMorningSummary, dayWorkStartMinutes, isHourBeforeWork, uzDateLabel } from "./morning-digest";
+import { runOwnerChecks } from "./owner-daily-report";
 
 const TELEGRAM_API = "https://api.telegram.org";
 const TASHKENT_UTC_OFFSET_MS = 5 * 60 * 60 * 1000; // UTC+5
@@ -79,16 +80,19 @@ function nowInTashkent(): { hour: number; minute: number; dateStr: string } {
 
 async function checkAndSendReminders(): Promise<void> {
   const token = getToken();
-  if (!token) return;
 
   const nowMs = Date.now();
   const { hour, minute, dateStr: todayStr } = nowInTashkent();
 
   try {
-    await expirePendingHolds();
-    await runClientNotificationCycle(nowMs);
+    if (token) {
+      await expirePendingHolds();
+      await runClientNotificationCycle(nowMs);
 
-    await sendDueMorningDigests(todayStr, hour * 60 + minute);
+      await sendDueMorningDigests(todayStr, hour * 60 + minute);
+    }
+    // The owner summary uses its own bot, so it does not depend on the barber bot.
+    await runOwnerChecks();
   } catch (err) {
     console.error("[Reminders] checkAndSendReminders error:", err);
   }

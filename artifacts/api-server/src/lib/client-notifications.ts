@@ -22,6 +22,7 @@ import {
   type ClientLang,
 } from "./client-lang";
 import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { recordBlockedChat, recordReminderSent } from "./owner-metrics";
 
 const TELEGRAM_API = "https://api.telegram.org";
 const TASHKENT_OFFSET_MS = 5 * 60 * 60 * 1000;
@@ -550,8 +551,11 @@ async function telegram(method: string, body: Record<string, unknown>): Promise<
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-    const json = await res.json() as { ok?: boolean };
+    const json = await res.json() as { ok?: boolean; description?: string };
     if (!json.ok) {
+      if (/bot was blocked|blocked by the user|user is deactivated/i.test(json.description || "")) {
+        recordBlockedChat();
+      }
       console.error(`[ClientNotify] ${method} failed`, JSON.stringify(json));
       return false;
     }
@@ -939,6 +943,7 @@ export async function runClientNotificationCycle(now = Date.now()): Promise<void
       });
       const ok = await send(booking.clientTelegramId, message.text, { reply_markup: message.reply_markup });
       if (ok) {
+        recordReminderSent();
         await db.update(bookingsTable).set({ reminded24h: true }).where(eq(bookingsTable.id, booking.id));
       }
     }
@@ -956,6 +961,7 @@ export async function runClientNotificationCycle(now = Date.now()): Promise<void
         ? { reply_markup: message.reply_markup }
         : {});
       if (ok) {
+        recordReminderSent();
         await db.update(bookingsTable).set({ reminded1h: true }).where(eq(bookingsTable.id, booking.id));
       }
     }
