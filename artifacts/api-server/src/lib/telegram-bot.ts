@@ -591,6 +591,15 @@ function barberDisplayName(barber?: { name?: string | null; brandName?: string |
   return barber?.name?.trim() || barber?.brandName?.trim() || "usta";
 }
 
+/** "Mijoz #3" / "Клиент #7" is a placeholder the app writes when nobody typed a name. */
+const TEMPORARY_CLIENT_NAME = /^(?:mijoz|клиент)\s*#\s*\d+$/i;
+
+function realClientName(value: string | null | undefined): string {
+  const name = (value || "").trim();
+  if (!name || TEMPORARY_CLIENT_NAME.test(name)) return "";
+  return name;
+}
+
 /** The phone button Telegram shows above the text field. */
 function contactKeyboard() {
   return {
@@ -673,7 +682,7 @@ async function handleClientInviteStart(
   // A client who already shared a number keeps the link; ask again only when the phone is missing.
   if (client.telegramId && client.phone && client.telegramId === String(from?.id || chatId)) {
     pendingClientInvites.delete(chatId);
-    await sendClientLinked(chatId, client.name?.trim() || "", barberName, await nextActiveBooking(client.id));
+    await sendClientLinked(chatId, realClientName(client.name), barberName, await nextActiveBooking(client.id));
     return;
   }
 
@@ -781,7 +790,8 @@ async function handleClientInviteContact(
   pendingClientInvites.delete(chatId);
 
   const firstName = typeof from?.first_name === "string" ? from.first_name.trim() : "";
-  const name = card.name?.trim() || contactName || firstName;
+  // "Mijoz #3" is a placeholder, not a name: fall back to the contact, then the Telegram profile.
+  const name = realClientName(card.name) || realClientName(contactName) || firstName;
   await sendClientLinked(chatId, name, barberDisplayName(barber), active);
 }
 
