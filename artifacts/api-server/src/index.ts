@@ -7,7 +7,12 @@ import { startAbandonedAccountCleanup } from "./lib/abandoned-accounts";
 import { normalizeStoredClientPhones } from "./lib/phone-migration";
 import { moveSlugToProfileName } from "./lib/public-slug";
 import { assertAuthSecrets } from "./lib/auth";
+import { watchConsoleErrors } from "./lib/owner-metrics";
+import { announceUnexpectedRestart, markCleanStop } from "./lib/owner-daily-report";
+import { startOwnerBotPolling } from "./lib/owner-notify";
+import { dailyReportText } from "./lib/owner-report";
 
+watchConsoleErrors();
 assertAuthSecrets();
 
 const rawPort = process.env["PORT"];
@@ -22,10 +27,15 @@ if (Number.isNaN(port) || port <= 0) {
   throw new Error(`Invalid PORT value: "${rawPort}"`);
 }
 
-app.listen(port, async () => {
+const server = app.listen(port, async () => {
   console.log(`Server listening on port ${port}`);
   startReminderJob();
   startAbandonedAccountCleanup();
+
+  // Owner reports run on their own bot, so they work even when the client bot is off.
+  startOwnerBotPolling(() => dailyReportText());
+  void announceUnexpectedRestart();
+  installShutdownHooks(server);
 
   normalizeStoredClientPhones()
     .then(({ renamed, merged }) => {
@@ -67,3 +77,24 @@ app.listen(port, async () => {
     await registerWebhook(webhookUrl);
   }, 3000);
 });
+
+let shutdownInstalled = false;
+
+/**
+ * Railway sends SIGTERM on a normal stop. Mark it so the next start is not treated as
+ * a crash, and let requests in flight finish instead of cutting them off.
+ */
+function installShutdownHooks(server: import("http").Server): void {
+  if (shutdownInstalled) return;
+  shutdownInstalled = true;
+  const finish = (signal: string) => {
+    void markCleanStop().finally(() => {
+      console.log(`[Server] ${signal} received, stopping cleanly`);
+      server.close(() => process.exit(0));
+      // Railway escalates to SIGKILL on its own; this only shortens the wait.
+      setTimeout(() => process.exit(0), 5000).unref();
+    });
+  };
+  process.once("SIGTERM", () => finish("SIGTERM"));
+  process.once("SIGINT", () => finish("SIGINT"));
+}

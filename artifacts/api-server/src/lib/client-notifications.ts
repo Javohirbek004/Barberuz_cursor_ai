@@ -22,6 +22,7 @@ import {
   type ClientLang,
 } from "./client-lang";
 import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { recordReminderSent } from "./owner-metrics";
 
 const TELEGRAM_API = "https://api.telegram.org";
 const TASHKENT_OFFSET_MS = 5 * 60 * 60 * 1000;
@@ -939,6 +940,7 @@ export async function runClientNotificationCycle(now = Date.now()): Promise<void
       });
       const ok = await send(booking.clientTelegramId, message.text, { reply_markup: message.reply_markup });
       if (ok) {
+        recordReminderSent();
         await db.update(bookingsTable).set({ reminded24h: true }).where(eq(bookingsTable.id, booking.id));
       }
     }
@@ -956,6 +958,7 @@ export async function runClientNotificationCycle(now = Date.now()): Promise<void
         ? { reply_markup: message.reply_markup }
         : {});
       if (ok) {
+        recordReminderSent();
         await db.update(bookingsTable).set({ reminded1h: true }).where(eq(bookingsTable.id, booking.id));
       }
     }
