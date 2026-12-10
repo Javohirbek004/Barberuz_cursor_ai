@@ -147,6 +147,7 @@ async function checkClientBot(): Promise<void> {
 }
 
 export async function runOwnerChecks(): Promise<void> {
+  await touchHeartbeat();
   await sendOwnerDailyReport();
   await checkDatabaseSize();
   await checkClientBot();
@@ -155,40 +156,60 @@ export async function runOwnerChecks(): Promise<void> {
 // ── Server restart notice ─────────────────────────────────────
 
 /**
- * A planned Railway restart is normal, so the notice only goes out when the previous
- * stop was not graceful. The flag lives in the database, because memory is wiped.
- * A crash loop would otherwise repeat the same text, so a run that started less than
- * five minutes ago counts as the same incident and stays quiet.
+ * Tells a real crash from a normal deploy.
+ *
+ * Railway does not reliably deliver SIGTERM to the app behind pnpm, so the app
+ * cannot always mark a planned stop. Instead it leaves a heartbeat every minute:
+ *  • the heartbeat is fresh (a minute or two old) → the container was replaced or
+ *    restarted quickly, which is a normal deploy, so stay quiet
+ *  • the heartbeat is old (ten minutes or more) → the app really was down, warn
+ *  • no row at all → first start ever, nothing to warn about
+ * A crash loop also stays quiet, because each restart leaves a fresh heartbeat.
  */
 export async function announceUnexpectedRestart(): Promise<void> {
-  const LOOP_GUARD_MS = 5 * 60 * 1000;
+  const DOWN_LONG_ENOUGH_MS = 10 * 60 * 1000;
   try {
     await db.execute(sql`
       CREATE TABLE IF NOT EXISTS "owner_runtime_state" (
         "id" integer PRIMARY KEY,
         "clean_stop" boolean NOT NULL DEFAULT false,
-        "started_at" timestamptz NOT NULL DEFAULT now()
+        "started_at" timestamptz NOT NULL DEFAULT now(),
+        "heartbeat_at" timestamptz
       )
     `);
-    const result = await db.execute<{ clean_stop: boolean; started_at: string }>(sql`
-      SELECT "clean_stop", "started_at" FROM "owner_runtime_state" WHERE "id" = 1
+    await db.execute(sql`
+      ALTER TABLE "owner_runtime_state" ADD COLUMN IF NOT EXISTS "heartbeat_at" timestamptz
     `);
-    const row = (result as unknown as { rows?: Array<{ clean_stop: unknown; started_at: string }> }).rows?.[0];
-    // Postgres may hand back a boolean as true/false, "t"/"f", or 1/0.
+    const result = await db.execute<{ clean_stop: unknown; heartbeat_at: string | null }>(sql`
+      SELECT "clean_stop", "heartbeat_at" FROM "owner_runtime_state" WHERE "id" = 1
+    `);
+    const row = (result as unknown as { rows?: Array<{ clean_stop: unknown; heartbeat_at: string | null }> }).rows?.[0];
     const cleanValue = row?.clean_stop;
     const clean = cleanValue === true || cleanValue === "t" || cleanValue === 1 || cleanValue === "true";
-    const dirty = row ? !clean : false;
-    const previousStart = row?.started_at ? new Date(row.started_at).getTime() : 0;
-    const sameIncident = previousStart > 0 && Date.now() - previousStart < LOOP_GUARD_MS;
+    const lastBeat = row?.heartbeat_at ? new Date(row.heartbeat_at).getTime() : 0;
+    const wasDownLong = row != null && !clean && lastBeat > 0 && Date.now() - lastBeat > DOWN_LONG_ENOUGH_MS;
+
+    if (wasDownLong) notifyOwner(restartText());
 
     await db.execute(sql`
-      INSERT INTO "owner_runtime_state" ("id", "clean_stop", "started_at")
-      VALUES (1, false, now())
-      ON CONFLICT ("id") DO UPDATE SET "clean_stop" = false, "started_at" = now()
+      INSERT INTO "owner_runtime_state" ("id", "clean_stop", "started_at", "heartbeat_at")
+      VALUES (1, false, now(), now())
+      ON CONFLICT ("id") DO UPDATE
+        SET "clean_stop" = false, "started_at" = now(), "heartbeat_at" = now()
     `);
-    if (dirty && !sameIncident) notifyOwner(restartText());
   } catch {
     /* the notice is useful, not essential */
+  }
+}
+
+/** Called every minute by the reminder cycle; proves the app is alive. */
+export async function touchHeartbeat(): Promise<void> {
+  try {
+    await db.execute(sql`
+      UPDATE "owner_runtime_state" SET "heartbeat_at" = now() WHERE "id" = 1
+    `);
+  } catch {
+    /* nothing to do */
   }
 }
 
