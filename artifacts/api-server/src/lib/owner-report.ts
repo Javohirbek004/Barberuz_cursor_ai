@@ -60,11 +60,33 @@ export async function newBarberText(input: {
     /* the number is nice to have, the message still goes out */
   }
   return [
-    "✂️ <b>Yangi barber qo‘shildi!</b>",
+    "✂️ <b>Yangi barber tayyor!</b>",
     `👤 Ism: ${esc(input.name)}`,
     `📞 Telefon: ${input.phone ? esc(input.phone) : "ko‘rsatilmagan"}`,
     `🕒 Vaqt: ${uzStamp()}`,
     `📊 Jami barberlar: ${total} ta`,
+    "",
+    "Sahifalarini to‘ldirib, ilovaga kirdi. Endi mijoz qabul qilishi mumkin.",
+  ].join("\n");
+}
+
+/** A signup that never finished: worth a phone call, not a celebration. */
+export function unfinishedSignupText(input: {
+  name: string;
+  phone?: string | null;
+  telegramLinked: boolean;
+  createdAt: Date;
+}): string {
+  const days = Math.max(1, Math.floor((Date.now() - new Date(input.createdAt).getTime()) / 86400000));
+  return [
+    "⏳ <b>Sartarosh ro‘yxatdan o‘tdi, lekin tugatmadi</b>",
+    "",
+    `👤 Ism: ${esc(input.name)}`,
+    `📞 Telefon: ${input.phone ? esc(input.phone) : "ko‘rsatilmagan"}`,
+    `🤖 Telegram: ${input.telegramLinked ? "ulangan ✅" : "ulanmagan"}`,
+    `📅 ${days} kundan beri sahifalari bo‘sh`,
+    "",
+    "Qo‘ng‘iroq qilib yordam bersangiz, ishlatib ketishi mumkin.",
   ].join("\n");
 }
 

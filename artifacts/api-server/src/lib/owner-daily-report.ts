@@ -16,6 +16,7 @@ import { notifyOwner, sendOwnerMessage } from "./owner-notify";
 import { botStoppedText, dailyReportText, databaseWarningText, restartText, SUPABASE_LIMIT_MB } from "./owner-report";
 import { todayInTashkent } from "./owner-metrics";
 import { isBotConfigured, refreshBotIdentity } from "./telegram-bot";
+import { checkUnfinishedSignups } from "./owner-signups";
 
 const REPORT_MINUTE = 21 * 60; // 21:00 in Tashkent
 const REPORT_TOLERANCE_MIN = 60; // still send if the cycle was late
@@ -151,6 +152,7 @@ export async function runOwnerChecks(): Promise<void> {
   await sendOwnerDailyReport();
   await checkDatabaseSize();
   await checkClientBot();
+  await checkUnfinishedSignups();
 }
 
 // ── Server restart notice ─────────────────────────────────────
